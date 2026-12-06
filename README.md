@@ -1,1 +1,33 @@
-# RegrindW
+# Focus Wallet for Android
+
+Focus Wallet is an independent Android implementation of the screen-time wallet in PlotPilot's Regrind for iPhone. Choose apps to lock, earn credits by finishing a focus session, and spend those credits to open your selected apps for a set time.
+
+## What the iPhone app does
+
+[Regrind's App Store listing](https://apps.apple.com/us/app/regrind-screen-time-wallet/id6756532108?uo=4) is marked “Only for iPhone.” Its key difference from a focus timer is **default locking**: apps stay locked between focus sessions and open only during a paid unlock. The [official website](https://www.regrind.app/) describes the balance as a Focus Card and shows the earn-and-withdraw flow. The App Store also lists website and category blocking, motion detection, bonus coupons, daily limits, biometric confirmation, leaderboards, and widgets.
+
+| Regrind's workflow | Focus Wallet on Android |
+| --- | --- |
+| Select distracting apps and keep them locked | Search installed apps and enable blocking from Android Accessibility Settings. The blocker shows a lock screen over selected apps. |
+| Earn credits through focus | Start a 1–60 minute preset. Finish it to earn one credit per minute; ending early earns nothing. The timer continues with the screen off. |
+| Spend credits and re-lock | Unlock all selected apps for the chosen time. The default price is one credit per minute. Configure the exchange rate and daily unlock limit in Wallet settings. |
+| Return unused time | Tap **Lock now** to re-lock all selected apps and refund whole unused minutes at the original rate. |
+| See transactions | The Focus Card shows available credits and the unlock budget. **Activity** records session deposits, withdrawals, and refunds. |
+
+Unlock time counts down continuously, even with no selected app open. Timers use Android's elapsed clock, so changing the wall clock doesn't advance them. A device reboot discards active timers without adding a deposit or refund; it preserves the balance and history.
+
+Android blocking is voluntary and works at the app level in ordinary foreground use. It depends on Android delivering window events to the [Accessibility Service](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService). Users can disable the service or uninstall the app. Website and category blocking, motion checks, biometric withdrawals, coupons, social features, and widgets are outside this first version. The app has no account, analytics, or network permission; the wallet and selected package names stay on the device.
+
+## Build and install
+
+Requires Android 8.0 or later on the device, JDK 17 or newer, and Android SDK Platform 36 with Build Tools 36.0.0. Open the repository in Android Studio or use the Gradle wrapper:
+
+```sh
+export ANDROID_HOME="$HOME/Android/Sdk"  # Set this to your SDK path.
+./gradlew :app:assembleDebug :app:lintDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+In **Focus Wallet**, tap **Set up blocking**, read the disclosure, then enable **Focus Wallet app blocking** in Android Settings. Return to the app, select a test app in **Block list**, and open it to see the lock screen. A one-minute focus session earns enough for a one-minute unlock at the default rate.
+
+The APK above is debug-signed. Publication on Google Play would require a release build and the [Accessibility Service declaration and review](https://support.google.com/googleplay/android-developer/answer/10964491).

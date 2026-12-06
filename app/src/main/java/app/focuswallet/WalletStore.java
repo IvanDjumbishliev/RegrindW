@@ -1,5 +1,6 @@
 package app.focuswallet;
 
+import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
@@ -21,21 +22,21 @@ final class WalletStore {
     private static final String BLOCKED = "blocked_apps";
     private static WalletStore instance;
 
-    private final Context context;
+    private final Application application;
     private final SharedPreferences preferences;
     private final int boot;
     private Wallet wallet;
     private Set<String> blocked;
 
     static WalletStore get(Context context) {
-        if (instance == null) instance = new WalletStore(context.getApplicationContext());
+        if (instance == null) instance = new WalletStore((Application) context.getApplicationContext());
         return instance;
     }
 
-    private WalletStore(Context context) {
-        this.context = context;
-        boot = Settings.Global.getInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
-        preferences = context.getSharedPreferences("focus_wallet", Context.MODE_PRIVATE);
+    private WalletStore(Application application) {
+        this.application = application;
+        boot = Settings.Global.getInt(application.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        preferences = application.getSharedPreferences("focus_wallet", Context.MODE_PRIVATE);
         blocked = Collections.unmodifiableSet(new HashSet<>(
                 preferences.getStringSet(BLOCKED, Collections.emptySet())));
         try {
@@ -113,7 +114,7 @@ final class WalletStore {
     }
 
     private void reportWriteFailure() {
-        Toast.makeText(context, "Could not save your wallet. Check device storage.",
+        Toast.makeText(application, "Could not save your wallet. Check device storage.",
                 Toast.LENGTH_SHORT).show();
     }
 

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Focus Wallet</string>
+    <string name="blocker_name">Focus Wallet app blocking</string>
+    <string name="blocker_description">Detects the foreground app and covers apps you chose to lock. Focus Wallet does not read screen content or send app usage data.</string>
+</resources>

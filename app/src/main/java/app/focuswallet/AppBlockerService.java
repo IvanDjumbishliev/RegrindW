@@ -3,17 +3,24 @@ package app.focuswallet;
 import android.accessibilityservice.AccessibilityService;
 import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.Insets;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.Gravity;
+import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.WindowMetrics;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -72,8 +79,18 @@ public final class AppBlockerService extends AccessibilityService {
             // Accessibility events from the block screen itself are not app switches.
             return;
         }
+        if (foreground != null && store.blocked().contains(foreground) && isKeyboard(packageName)) {
+            // Opening the keyboard does not change which app owns the screen.
+            return;
+        }
         foreground = packageName;
         refreshBlock();
+    }
+
+    private boolean isKeyboard(String packageName) {
+        String inputMethod = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+        ComponentName keyboard = inputMethod == null ? null : ComponentName.unflattenFromString(inputMethod);
+        return keyboard != null && packageName.equals(keyboard.getPackageName());
     }
 
     private void schedule(long delay) {
@@ -149,6 +166,20 @@ public final class AppBlockerService extends AccessibilityService {
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
                 PixelFormat.OPAQUE);
+        layout.setTitle("Focus Wallet app lock");
+        if (Build.VERSION.SDK_INT >= 30) {
+            // This window sits above the system bars, so reserve their space explicitly.
+            WindowMetrics metrics = windows.getCurrentWindowMetrics();
+            Rect bounds = metrics.getBounds();
+            Insets reserved = metrics.getWindowInsets().getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            layout.setFitInsetsTypes(0);
+            layout.gravity = Gravity.TOP | Gravity.LEFT;
+            layout.x = reserved.left;
+            layout.y = reserved.top;
+            layout.width = bounds.width() - reserved.left - reserved.right;
+            layout.height = bounds.height() - reserved.top - reserved.bottom;
+        }
         if (Build.VERSION.SDK_INT >= 28) cover.setAccessibilityPaneTitle("App locked by Focus Wallet");
         try {
             windows.addView(cover, layout);
@@ -169,6 +200,12 @@ public final class AppBlockerService extends AccessibilityService {
 
     @Override public void onInterrupt() {
         // No spoken or haptic feedback to interrupt.
+    }
+
+    @Override public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        hideBlock();
+        refreshBlock();
     }
 
     @Override public boolean onUnbind(Intent intent) {

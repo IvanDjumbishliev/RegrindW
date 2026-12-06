@@ -343,8 +343,8 @@ public final class MainActivity extends Activity {
 
         LinearLayout content = Ui.column(this);
         Ui.pad(content, 24, 8, 24, 4);
-        content.addView(Ui.text(this, "Unlock all selected apps for 1–" + max + " minutes.",
-                15, Ui.MUTED, false));
+        String durationHint = max == 1 ? "1 minute" : "1–" + max + " minutes";
+        content.addView(Ui.text(this, "Unlock all selected apps for " + durationHint + ".", 15, Ui.MUTED, false));
         EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
         input.setSingleLine(true);
@@ -364,7 +364,7 @@ public final class MainActivity extends Activity {
                 int duration = number(input);
                 boolean valid = duration >= 1 && duration <= max;
                 spend.setEnabled(valid);
-                cost.setText(valid ? "Cost: " + credits(duration * wallet.rate) : "Enter 1–" + max + " minutes");
+                cost.setText(valid ? "Cost: " + credits(duration * wallet.rate) : "Enter " + durationHint);
             };
             input.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}

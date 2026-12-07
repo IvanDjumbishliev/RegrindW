@@ -65,7 +65,7 @@ public final class DeskFocusActivity extends Activity {
     private boolean complete;
     private boolean resizing;
     private long insideSince;
-    private long deadline;
+    private long sessionId;
     private int minutes;
 
     static Intent createIntent(Context context, int minutes) {
@@ -86,8 +86,10 @@ public final class DeskFocusActivity extends Activity {
         zoneSize = new DeskZone.Size(preferences.getInt(WIDTH, standard.widthCm()),
                 preferences.getInt(DEPTH, standard.depthCm()), preferences.getInt(HEIGHT, standard.heightCm()));
         minutes = getIntent().getIntExtra(MINUTES, 25);
+        Wallet.DeskSession activeDesk = store.current().deskSession;
+        if (activeDesk != null) sessionId = activeDesk.id();
         if (state != null) {
-            deadline = state.getLong("deadline");
+            sessionId = state.getLong("deskSessionId", sessionId);
             installRequested = state.getBoolean("installRequested");
             permissionRequested = state.getBoolean("permissionRequested");
         }
@@ -108,7 +110,7 @@ public final class DeskFocusActivity extends Activity {
         preview.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
         preview.setOnTouchListener((view, event) -> {
             if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-                if (cameraRunning && deadline == 0) renderer.tap(event.getX(), event.getY());
+                if (cameraRunning && sessionId == 0) renderer.tap(event.getX(), event.getY());
                 view.performClick();
             }
             return true;
@@ -155,15 +157,15 @@ public final class DeskFocusActivity extends Activity {
         super.onResume();
         visible = true;
         if (complete) return;
-        if (deadline != 0 && !focusIsRunning()) {
+        if (sessionId != 0 && !hasDeskSession()) {
             endDisplay();
-        } else if (deadline != 0 && session == null) {
+        } else if (sessionId != 0 && session == null) {
             show("Desk position lost", "The camera session restarted. End this session to set a new rectangle.",
                     "End session", this::requestClose);
             handler.post(tick);
         } else if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera();
-        } else if (deadline != 0) {
+        } else if (sessionId != 0) {
             show("Camera access is off", "End this session, then enable the camera when setting up Desk Focus again.",
                     "End session", this::requestClose);
             handler.post(tick);
@@ -220,10 +222,10 @@ public final class DeskFocusActivity extends Activity {
         } catch (UnavailableException | CameraNotAvailableException | SecurityException | FatalException error) {
             Log.w("DeskFocus", "Could not start AR tracking", error);
             show("Desk Focus is unavailable",
-                    deadline == 0 ? "Check camera access and Google Play Services for AR. You can still use the regular focus timer."
+                    sessionId == 0 ? "Check camera access and Google Play Services for AR. You can still use the regular focus timer."
                             : "End this session, then check camera access before starting Desk Focus again.",
-                    deadline == 0 ? "Back to Wallet" : "End session", this::requestClose);
-            if (deadline != 0) handler.post(tick);
+                    sessionId == 0 ? "Back to Wallet" : "End session", this::requestClose);
+            if (sessionId != 0) handler.post(tick);
             return;
         }
         cameraRunning = true;
@@ -238,36 +240,39 @@ public final class DeskFocusActivity extends Activity {
         if (!cameraRunning) return;
         stopCamera();
         show("Camera stopped", "Return to Wallet and try Desk Focus again.",
-                deadline == 0 ? "Back to Wallet" : "End session", this::requestClose);
-        if (deadline != 0) handler.post(tick);
+                sessionId == 0 ? "Back to Wallet" : "End session", this::requestClose);
+        if (sessionId != 0) handler.post(tick);
     }
 
     private void refreshDesk() {
         handler.removeCallbacks(tick);
         if (!visible || complete) return;
-        if (deadline != 0 && !focusIsRunning()) {
+        if (sessionId != 0 && !hasDeskSession()) {
             endDisplay();
             return;
         }
         if (cameraRunning) updateFromCamera();
-        if (cameraRunning || deadline != 0) handler.postDelayed(tick, 120);
+        if (cameraRunning || sessionId != 0) handler.postDelayed(tick, 120);
     }
 
     private void updateFromCamera() {
         if (resizing) return;
         DeskZone.Reading reading = renderer.reading();
         long now = SystemClock.elapsedRealtime();
-        DeskZone.Position position = now - reading.time() <= 600 ? reading.position()
-                : deadline == 0 ? DeskZone.Position.SCANNING : DeskZone.Position.TRACKING_LOST;
-        if (deadline != 0) {
-            if (now - reading.time() <= 600) DeskFocusAlarmService.report(deadline, reading);
-            String countdown = formatTime(Math.max(0, deadline - now));
+        boolean fresh = now - reading.time() <= DeskZone.READING_MAX_AGE;
+        DeskZone.Position position = fresh ? reading.position()
+                : sessionId == 0 ? DeskZone.Position.SCANNING : DeskZone.Position.TRACKING_LOST;
+        if (sessionId != 0) {
+            if (fresh) DeskFocusAlarmService.report(sessionId, reading);
+            Wallet wallet = store.current();
+            boolean paused = wallet.deskSession.paused();
+            String countdown = formatTime(wallet.focusRemaining(store.clock()));
             String description = switch (position) {
-                case INSIDE -> "Phone inside the rectangle.";
-                case OUTSIDE -> "Phone outside the rectangle. Put it back to stop the alert.";
-                default -> "Position unavailable. Point the rear camera toward the same area.";
+                case INSIDE -> paused ? "Phone inside the rectangle. Resuming…" : "Phone inside the rectangle.";
+                case OUTSIDE -> "Put the phone back inside the rectangle to resume and stop the alert.";
+                default -> "Position unavailable. Point the rear camera toward the same area to resume.";
             };
-            show(countdown, description, "End session", this::requestClose);
+            show(paused ? "Paused · " + countdown : countdown, description, "End session", this::requestClose);
             return;
         }
         if (position != DeskZone.Position.INSIDE) insideSince = 0;
@@ -291,7 +296,7 @@ public final class DeskFocusActivity extends Activity {
     }
 
     private void resizeZone() {
-        if (deadline != 0 || resizing) return;
+        if (sessionId != 0 || resizing) return;
         resizing = true;
         insideSince = 0;
         DeskSizeDialog.show(this, zoneSize, size -> {
@@ -307,23 +312,23 @@ public final class DeskFocusActivity extends Activity {
     }
 
     private void updateResizeButton() {
-        resize.setVisibility(deadline == 0 ? View.VISIBLE : View.GONE);
+        resize.setVisibility(sessionId == 0 ? View.VISIBLE : View.GONE);
         resize.setText(getString(R.string.desk_zone_resize_dimensions, zoneSize.widthCm(),
                 zoneSize.depthCm(), zoneSize.heightCm()));
     }
 
     private void beginFocus(DeskZone.Reading reading) {
-        if (!store.change((wallet, clock) -> wallet.startFocus(minutes, clock))) {
+        if (!store.change((wallet, clock) -> wallet.startDeskFocus(minutes, clock))) {
             toast("Could not start Desk Focus.");
             finish();
             return;
         }
-        deadline = store.current().focus.deadline();
+        sessionId = store.current().deskSession.id();
         renderer.lockZone();
         updateResizeButton();
         try {
-            DeskFocusAlarmService.report(deadline, reading);
-            DeskFocusAlarmService.start(this, deadline);
+            DeskFocusAlarmService.report(sessionId, reading);
+            DeskFocusAlarmService.start(this, sessionId);
         } catch (IllegalStateException | SecurityException error) {
             Log.w("DeskFocus", "Could not start movement alert", error);
             store.change((wallet, clock) -> wallet.cancelFocus());
@@ -332,13 +337,12 @@ public final class DeskFocusActivity extends Activity {
         }
     }
 
-    private boolean focusIsRunning() {
-        Wallet.Timer focus = store.current().focus;
-        return focus != null && focus.deadline() == deadline;
+    private boolean hasDeskSession() {
+        return store.current().matchesDeskSession(sessionId);
     }
 
     private void requestClose() {
-        if (deadline == 0 || !focusIsRunning()) {
+        if (!hasDeskSession()) {
             finish();
             return;
         }
@@ -346,8 +350,8 @@ public final class DeskFocusActivity extends Activity {
                 .setMessage("The movement alert stops, and this unfinished session earns no credits.")
                 .setNegativeButton("Keep focusing", null)
                 .setPositiveButton("End session", (dialog, button) -> {
-                    if (focusIsRunning()) store.change((wallet, clock) -> wallet.cancelFocus());
-                    DeskFocusAlarmService.stop(this, deadline);
+                    store.change((wallet, clock) -> wallet.matchesDeskSession(sessionId) && wallet.cancelFocus());
+                    DeskFocusAlarmService.stop(this, sessionId);
                     finish();
                 }).show();
     }
@@ -355,7 +359,7 @@ public final class DeskFocusActivity extends Activity {
     private void endDisplay() {
         complete = true;
         stopCamera();
-        DeskFocusAlarmService.stop(this, deadline);
+        DeskFocusAlarmService.stop(this, sessionId);
         show("Desk Focus ended", "Check your balance in Wallet.", "Back to Wallet", this::finish);
     }
 
@@ -368,6 +372,8 @@ public final class DeskFocusActivity extends Activity {
 
     private void stopCamera() {
         if (!cameraRunning) return;
+        if (sessionId != 0) DeskFocusAlarmService.report(sessionId,
+                new DeskZone.Reading(DeskZone.Position.TRACKING_LOST, SystemClock.elapsedRealtime()));
         preview.onPause();
         session.pause();
         renderer.setSession(null, 0);
@@ -390,7 +396,7 @@ public final class DeskFocusActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putLong("deadline", deadline);
+        state.putLong("deskSessionId", sessionId);
         state.putBoolean("installRequested", installRequested);
         state.putBoolean("permissionRequested", permissionRequested);
     }

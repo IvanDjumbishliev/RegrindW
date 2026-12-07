@@ -3,6 +3,7 @@ package app.focuswallet;
 final class DeskZone {
     static final Size DEFAULT_SIZE = new Size(28, 38, 24);
     static final long PLACEMENT_TIME = 1600;
+    static final long READING_MAX_AGE = 600;
 
     record Size(int widthCm, int depthCm, int heightCm) {
         float widthMeters() { return widthCm / 100f; }
@@ -34,6 +35,14 @@ final class DeskZone {
             if (reading == null || reading.time() < latest.time()) return;
             latest = reading;
             if (reading.position() == Position.INSIDE) lastInside = reading.time();
+        }
+
+        boolean isInside(long now) {
+            return latest.position() == Position.INSIDE && now - lastInside <= READING_MAX_AGE;
+        }
+
+        long lastInsideAt() {
+            return lastInside;
         }
 
         boolean shouldSound(long now) {

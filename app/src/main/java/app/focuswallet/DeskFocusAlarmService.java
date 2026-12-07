@@ -20,13 +20,13 @@ import android.util.Log;
 public final class DeskFocusAlarmService extends Service {
     private static final String STOP = "app.focuswallet.END_DESK_FOCUS";
     private static final String CHANNEL = "desk_focus";
-    private static final String DEADLINE = "deadline";
+    private static final String SESSION_ID = "desk_session_id";
     private static final int NOTICE_ID = 12;
 
     // Both the activity and the service exchange readings on the main thread.
-    private static long readingDeadline;
+    private static long readingSessionId;
     private static DeskZone.Reading reading;
-    private static long activeDeadline;
+    private static long activeSessionId;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = this::checkPosition;
@@ -38,39 +38,39 @@ public final class DeskFocusAlarmService extends Service {
     private boolean audioUnavailable;
 
     static boolean active() {
-        return activeDeadline != 0;
+        return activeSessionId != 0;
     }
 
-    static void report(long deadline, DeskZone.Reading position) {
-        readingDeadline = deadline;
+    static void report(long sessionId, DeskZone.Reading position) {
+        readingSessionId = sessionId;
         reading = position;
     }
 
-    static void start(Context context, long deadline) {
+    static void start(Context context, long sessionId) {
         context.startForegroundService(new Intent(context, DeskFocusAlarmService.class)
-                .putExtra(DEADLINE, deadline));
+                .putExtra(SESSION_ID, sessionId));
     }
 
-    static void stop(Context context, long deadline) {
-        if (deadline == activeDeadline) context.stopService(new Intent(context, DeskFocusAlarmService.class));
+    static void stop(Context context, long sessionId) {
+        if (sessionId == activeSessionId) context.stopService(new Intent(context, DeskFocusAlarmService.class));
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         store = WalletStore.get(this);
         if (intent == null) return START_NOT_STICKY;
-        long deadline = intent.getLongExtra(DEADLINE, 0);
+        long sessionId = intent.getLongExtra(SESSION_ID, 0);
         if (STOP.equals(intent.getAction())) {
-            if (deadline != activeDeadline) {
+            if (sessionId != activeSessionId) {
                 if (!active()) stopSelf();
                 return START_NOT_STICKY;
             }
-            if (matchesFocus(deadline)) store.change((wallet, clock) -> wallet.cancelFocus());
+            store.change((wallet, clock) -> wallet.matchesDeskSession(sessionId) && wallet.cancelFocus());
             stopSelf();
             return START_NOT_STICKY;
         }
-        activeDeadline = deadline;
+        activeSessionId = sessionId;
         alert = new DeskZone.Alert(SystemClock.elapsedRealtime());
-        Notification notification = makeNotification(deadline);
+        Notification notification = makeNotification(sessionId);
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTICE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
@@ -80,20 +80,22 @@ public final class DeskFocusAlarmService extends Service {
         return START_NOT_STICKY;
     }
 
-    private boolean matchesFocus(long deadline) {
-        Wallet.Timer focus = store.current().focus;
-        return focus != null && focus.deadline() == deadline;
-    }
-
     private void checkPosition() {
         handler.removeCallbacks(tick);
-        if (!matchesFocus(activeDeadline)) {
+        Wallet wallet = store.current();
+        if (!wallet.matchesDeskSession(activeSessionId)) {
             silence();
             stopSelf();
             return;
         }
-        if (readingDeadline == activeDeadline) alert.observe(reading);
+        if (readingSessionId == activeSessionId) alert.observe(reading);
         long now = SystemClock.elapsedRealtime();
+        if (updateClock(wallet, now)) {
+            silence();
+            stopSelf();
+            return;
+        }
+
         if (!alert.shouldSound(now)) {
             silence();
         } else if (!audioUnavailable && (!sounding || now - lastPulse >= 700)) {
@@ -110,19 +112,34 @@ public final class DeskFocusAlarmService extends Service {
         handler.postDelayed(tick, 150);
     }
 
+    private boolean updateClock(Wallet wallet, long now) {
+        long id = activeSessionId;
+        long lastInside = alert.lastInsideAt();
+        if (!alert.isInside(now)) {
+            if (!wallet.deskSession.paused()) {
+                store.change((current, clock) -> current.pauseDeskFocus(id, lastInside, clock));
+            }
+        } else if (wallet.deskSession.paused()) {
+            store.change((current, clock) -> current.resumeDeskFocus(id, clock));
+        } else if (lastInside >= wallet.focus.deadline()) {
+            return store.change((current, clock) -> current.completeDeskFocus(id, lastInside, clock));
+        }
+        return false;
+    }
+
     private void silence() {
         if (sounding && tone != null) tone.stopTone();
         sounding = false;
     }
 
-    private Notification makeNotification(long deadline) {
+    private Notification makeNotification(long sessionId) {
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Desk Focus",
                 NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0, DeskFocusActivity.resumeIntent(this),
                 PendingIntent.FLAG_IMMUTABLE);
         Intent stopIntent = new Intent(this, DeskFocusAlarmService.class).setAction(STOP)
-                .putExtra(DEADLINE, deadline);
+                .putExtra(SESSION_ID, sessionId);
         PendingIntent stop = PendingIntent.getService(this, 0, stopIntent,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this, CHANNEL)
@@ -143,7 +160,7 @@ public final class DeskFocusAlarmService extends Service {
         handler.removeCallbacks(tick);
         silence();
         if (tone != null) tone.release();
-        activeDeadline = 0;
+        activeSessionId = 0;
         reading = null;
         super.onDestroy();
     }

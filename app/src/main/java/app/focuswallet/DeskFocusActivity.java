@@ -52,6 +52,8 @@ public final class DeskFocusActivity extends Activity {
     private WalletStore store;
     private GLSurfaceView preview;
     private DeskArRenderer renderer;
+    private DeskMotion motion;
+    private final DeskRest deskRest = new DeskRest();
     private DeskZone.Size zoneSize;
     private Session session;
     private TextView title;
@@ -81,6 +83,7 @@ public final class DeskFocusActivity extends Activity {
         super.onCreate(state);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         store = WalletStore.get(this);
+        motion = new DeskMotion(this);
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         DeskZone.Size standard = DeskZone.DEFAULT_SIZE;
         zoneSize = new DeskZone.Size(preferences.getInt(WIDTH, standard.widthCm()),
@@ -110,7 +113,11 @@ public final class DeskFocusActivity extends Activity {
         preview.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
         preview.setOnTouchListener((view, event) -> {
             if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-                if (cameraRunning && sessionId == 0) renderer.tap(event.getX(), event.getY());
+                if (cameraRunning && sessionId == 0) {
+                    deskRest.reset(SystemClock.elapsedRealtime());
+                    insideSince = 0;
+                    renderer.tap(event.getX(), event.getY());
+                }
                 view.performClick();
             }
             return true;
@@ -229,6 +236,7 @@ public final class DeskFocusActivity extends Activity {
             return;
         }
         cameraRunning = true;
+        motion.start();
         renderer.setSession(session, getWindowManager().getDefaultDisplay().getRotation());
         preview.onResume();
         preview.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
@@ -257,20 +265,23 @@ public final class DeskFocusActivity extends Activity {
 
     private void updateFromCamera() {
         if (resizing) return;
-        DeskZone.Reading reading = renderer.reading();
         long now = SystemClock.elapsedRealtime();
-        boolean fresh = now - reading.time() <= DeskZone.READING_MAX_AGE;
-        DeskZone.Position position = fresh ? reading.position()
-                : sessionId == 0 ? DeskZone.Position.SCANNING : DeskZone.Position.TRACKING_LOST;
+        DeskZone.Reading reading = deskRest.resolve(renderer.reading(), motion.reading(), now);
+        DeskZone.Position position = reading.position();
         if (sessionId != 0) {
-            if (fresh) DeskFocusAlarmService.report(sessionId, reading);
+            DeskFocusAlarmService.report(sessionId, reading);
             Wallet wallet = store.current();
             boolean paused = wallet.deskSession.paused();
             String countdown = formatTime(wallet.focusRemaining(store.clock()));
             String description = switch (position) {
-                case INSIDE -> paused ? "Phone inside the rectangle. Resuming…" : "Phone inside the rectangle.";
-                case OUTSIDE -> "Put the phone back inside the rectangle to resume and stop the alert.";
-                default -> "Position unavailable. Point the rear camera toward the same area to resume.";
+                case INSIDE -> {
+                    if (paused) yield "Phone inside the rectangle. Resuming…";
+                    yield deskRest.usingMotion()
+                            ? "Phone resting flat. Checking for movement."
+                            : "Phone inside the rectangle.";
+                }
+                case OUTSIDE, NEAR_DESK -> "Put the phone back inside the rectangle to resume and stop the alert.";
+                default -> "Show the rectangle area to the rear camera, then set the phone down again.";
             };
             show(paused ? "Paused · " + countdown : countdown, description, "End session", this::requestClose);
             return;
@@ -281,14 +292,14 @@ public final class DeskFocusActivity extends Activity {
                     "Back to Wallet", this::requestClose);
             case READY_TO_PLACE -> show("Tap a flat surface",
                     "Tap where you want the center of the rectangle.", "Back to Wallet", this::requestClose);
-            case OUTSIDE -> show("Put your phone in the rectangle",
-                    "Use a stand or prop so the rear camera can see the area. The timer starts when the phone stays inside.",
+            case OUTSIDE, NEAR_DESK -> show("Put your phone in the rectangle",
+                    "Lower it screen-up inside the rectangle. The timer starts when the phone stays in place.",
                     "Back to Wallet", this::requestClose);
             case TRACKING_LOST -> show("Find the rectangle again",
                     "Point the rear camera back toward the surface you scanned.", "Back to Wallet", this::requestClose);
             case INSIDE -> {
                 if (insideSince == 0) insideSince = reading.time();
-                show("Hold position", "Desk Focus starts automatically. Leave the camera clear.",
+                show("Hold position", "Desk Focus starts automatically when the phone stays in place.",
                         "Back to Wallet", this::requestClose);
                 if (reading.time() - insideSince >= DeskZone.PLACEMENT_TIME) beginFocus(reading);
             }
@@ -302,6 +313,7 @@ public final class DeskFocusActivity extends Activity {
         DeskSizeDialog.show(this, zoneSize, size -> {
             zoneSize = size;
             renderer.setSize(size);
+            deskRest.reset(SystemClock.elapsedRealtime());
             getPreferences(MODE_PRIVATE).edit().putInt(WIDTH, size.widthCm())
                     .putInt(DEPTH, size.depthCm()).putInt(HEIGHT, size.heightCm()).apply();
             updateResizeButton();
@@ -372,6 +384,8 @@ public final class DeskFocusActivity extends Activity {
 
     private void stopCamera() {
         if (!cameraRunning) return;
+        motion.stop();
+        deskRest.reset(SystemClock.elapsedRealtime());
         if (sessionId != 0) DeskFocusAlarmService.report(sessionId,
                 new DeskZone.Reading(DeskZone.Position.TRACKING_LOST, SystemClock.elapsedRealtime()));
         preview.onPause();

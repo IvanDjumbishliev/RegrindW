@@ -210,7 +210,13 @@ final class DeskArRenderer implements GLSurfaceView.Renderer {
         } else {
             Pose location = anchor.getPose().inverse().compose(camera.getPose());
             wasInside = size.contains(location.tx(), location.ty(), location.tz(), wasInside);
-            position = wasInside ? DeskZone.Position.INSIDE : DeskZone.Position.OUTSIDE;
+            if (wasInside) {
+                position = DeskZone.Position.INSIDE;
+            } else if (size.justAbove(location.tx(), location.ty(), location.tz())) {
+                position = DeskZone.Position.NEAR_DESK;
+            } else {
+                position = DeskZone.Position.OUTSIDE;
+            }
         }
         observation = new Observation(new DeskZone.Reading(position, SystemClock.elapsedRealtime()), size);
     }

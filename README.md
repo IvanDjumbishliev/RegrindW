@@ -26,7 +26,7 @@ With Notification access enabled, Focus Wallet can also tell Android to pause su
 ## Desk Focus
 
 1. Choose **Start focus → Desk Focus**, select a duration, and allow camera access.
-2. Scan a well-lit, textured desk or table, then tap the surface to place the 3D rectangle. You can tap another spot before the timer starts.
+2. Scan a well-lit, textured desk or table, then tap the surface to place the 3D rectangle. Before the timer starts, you can tap another spot or use **Resize rectangle** to set its width, depth, and height. The app remembers the last size you applied.
 3. Use a phone stand inside the rectangle with the rear camera unobstructed. Hold the phone inside for about two seconds to start the timer.
 
 The app repeats an alert at your media volume after the camera leaves the rectangle or tracking is unavailable for a few seconds. It stops when the app can see that the phone is back inside, when the timer expires, or when you end the session. Leaving the Desk Focus screen pauses the camera, so return to it for the app to verify the phone's position. Focus Wallet doesn't record or upload camera frames.

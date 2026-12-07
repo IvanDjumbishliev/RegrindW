@@ -9,6 +9,7 @@ Focus Wallet is an independent Android implementation of the screen-time wallet 
 | Regrind's workflow | Focus Wallet on Android |
 | --- | --- |
 | Select distracting apps and keep them locked | Search installed apps and enable blocking from Android Accessibility Settings. The blocker shows a lock screen over selected apps. |
+| Make changes to the block list | Adding an app is immediate. To remove an app, uncheck it and solve a five-letter word scramble. You can request a new puzzle or cancel to keep the app selected. |
 | Earn credits through focus | Start a 1–60 minute preset. Finish it to earn one credit per minute; ending early earns nothing. The timer continues with the screen off. |
 | Spend credits and re-lock | Unlock all selected apps for the chosen time. The default price is one credit per minute. Configure the exchange rate and daily unlock limit in Wallet settings. |
 | Return unused time | Tap **Lock now** to re-lock all selected apps and refund whole unused minutes at the original rate. |

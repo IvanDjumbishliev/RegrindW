@@ -31,7 +31,8 @@ final class AppPicker {
         if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         content.addView(heading);
         Ui.gap(content, 6);
-        content.addView(Ui.text(context, "Selected apps stay locked unless you spend credits to open them.",
+        content.addView(Ui.text(context, "Selected apps stay locked unless you spend credits to open them. "
+                        + "Solve a word puzzle to remove an app.",
                 15, Ui.MUTED, false));
         if (!AppBlockerService.isConnected()) {
             Ui.gap(content, 12);
@@ -99,18 +100,28 @@ final class AppPicker {
                 ImageView icon = (ImageView) row.getChildAt(0);
                 icon.setImageDrawable(app.icon(context.getPackageManager()));
                 CheckBox choice = (CheckBox) row.getChildAt(1);
-                choice.setOnCheckedChangeListener(null);
                 choice.setText(app.label());
-                choice.setChecked(store.blocked().contains(app.packageName()));
+                String packageName = app.packageName();
+                choice.setChecked(store.blocked().contains(packageName));
                 choice.setOnClickListener(view -> {
-                    Set<String> selected = new HashSet<>(store.blocked());
-                    if (choice.isChecked()) selected.add(app.packageName());
-                    else selected.remove(app.packageName());
-                    store.setBlocked(selected);
-                    choice.setChecked(store.blocked().contains(app.packageName()));
-                    showCount.run();
+                    if (store.blocked().contains(packageName)) {
+                        choice.setChecked(true);
+                        RemovalPuzzle.show(context, app.label(), () -> updateSelection(packageName, false));
+                    } else if (!updateSelection(packageName, true)) {
+                        choice.setChecked(false);
+                    }
                 });
                 return row;
+            }
+
+            private boolean updateSelection(String packageName, boolean blocked) {
+                Set<String> selected = new HashSet<>(store.blocked());
+                if (blocked) selected.add(packageName);
+                else selected.remove(packageName);
+                if (!store.setBlocked(selected)) return false;
+                showCount.run();
+                notifyDataSetChanged();
+                return true;
             }
         };
         list.setAdapter(adapter);

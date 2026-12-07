@@ -6,4 +6,10 @@
     <string name="block_notifications">Block notifications</string>
     <string name="manage_notification_blocking">Manage notification blocking</string>
     <string name="notification_blocking_disclosure">Android’s Notification access lets Focus Wallet dismiss notifications from apps on your block list while they’re locked. New notifications can come through while your apps are unlocked, but dismissed notifications won’t return. Focus Wallet uses the app name and notification ID to dismiss notifications. It doesn’t read message contents, keep notification logs, or send notification data. You can turn off access at any time in Android Settings.</string>
+    <string name="removal_puzzle_title">Remove %1$s?</string>
+    <string name="removal_puzzle_instructions">Put the letters in order to solve the clue and remove this app from your block list.</string>
+    <string name="removal_puzzle_answer">Your answer</string>
+    <string name="removal_puzzle_new">New puzzle</string>
+    <string name="removal_puzzle_solve">Solve</string>
+    <string name="removal_puzzle_wrong">That’s not quite right. Try again or choose a new puzzle.</string>
 </resources>

@@ -16,7 +16,7 @@ The app is offline, has no account, and stores session history on the device. Ca
 - **AR placement** with ARKit and RealityKit: tap a tracked desk or table, drag to reposition, pinch to resize, rotate to align, reset, and confirm. A center-placement control and a camera-free fallback are available.
 - **Face-down detection** through CoreMotion, including a two-second stability check before a session starts. When AR tracking is available, the phone's estimated position inside the rectangle is also checked. A timer-only mode is offered when motion sensors are unavailable.
 - **Movement violations** with mode-specific sensitivity. Gentle mode gives unlimited reminders; Standard and Strict use the configured 1–5 chances. One pickup spends at most one chance, and returning the phone face-down resumes the session without extending the deadline.
-- **Real Screen Time blocking** through FamilyControls, ManagedSettings, and DeviceActivity. Strict mode shields only the apps and categories the user selects. Shield extensions show a Focus Zone screen and can end the session. No simulated blocking is used.
+- **Real Screen Time blocking** through FamilyControls, ManagedSettings, and DeviceActivity. Strict mode shields only the apps, categories, and web domains the user selects. Shield extensions show a Focus Zone screen and can end the session. No simulated blocking is used.
 - **Session recovery** from a saved snapshot, including the original absolute deadline, interruptions, and focus time. The session state machine survives relaunches and handles the app being backgrounded.
 - **Statistics** for today, this week, this month, streak, completed/interrupted counts, a weekly bar chart, a month calendar, and session history, backed by SwiftData.
 - **Native finish**: dark-first design system, glass-like cards, spring transitions, SF Symbols, haptics, VoiceOver labels and identifiers, Dynamic Type support, Reduce Motion, and an optional completion notification.
@@ -56,8 +56,8 @@ The Xcode scheme also contains `FocusZoneUITests`, which exercise the dashboard,
 
 1. Open `ios/FocusZone.xcodeproj` and select the **FocusZone**, **FocusMonitor**, **FocusShield**, and **FocusShieldAction** targets. Choose your development team and update the bundle identifiers under **Signing & Capabilities**.
 2. Register the app group used by the project (`group.com.ivandjumbishliev.focuszone` by default) in the Apple Developer portal. Add it to all four targets. You can change it in one place by editing the user-defined `FOCUS_ZONE_APP_GROUP` build setting; the entitlements and Info.plists read that setting.
-3. Add the **Family Controls** capability to the app target. Apple must approve this entitlement for distribution. The shield and DeviceActivity extensions only need the app group; they are embedded automatically.
-4. On a device, open **Focus → App restrictions**, allow Screen Time access, and choose the apps or categories to shield. Select **Strict** mode before starting a session. The app reports a clear message and continues without restrictions if authorization, selection, or app-group access is unavailable.
+3. Add the **Family Controls** capability to the app and all three Screen Time extensions. Apple approves the entitlement per bundle ID for distribution. The extensions also need the app group; all four targets are embedded and provisioned together.
+4. On a device, open **Focus → App restrictions**, allow Screen Time access, and choose the apps, categories, or websites to shield. Select **Strict** mode before starting a session. The app reports a clear message and continues without restrictions if authorization, selection, or app-group access is unavailable.
 5. Keep the selected list to distractions. Phone calls, emergency features, and device controls are not shielded by Focus Zone.
 
 ### Device testing checklist

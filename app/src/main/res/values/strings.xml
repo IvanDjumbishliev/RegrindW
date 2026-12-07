@@ -12,4 +12,12 @@
     <string name="removal_puzzle_new">New puzzle</string>
     <string name="removal_puzzle_solve">Solve</string>
     <string name="removal_puzzle_wrong">That’s not quite right. Try again or choose a new puzzle.</string>
+    <string name="desk_zone_resize">Resize rectangle</string>
+    <string name="desk_zone_resize_dimensions">Resize rectangle · %1$d × %2$d × %3$d cm</string>
+    <string name="desk_zone_dimensions_help">Set the width and depth across the desk, and the height above it.</string>
+    <string name="desk_zone_apply_size">Apply size</string>
+    <string name="desk_zone_axis_value">%1$s: %2$d cm</string>
+    <string name="desk_zone_width">Width</string>
+    <string name="desk_zone_depth">Depth</string>
+    <string name="desk_zone_height">Height</string>
 </resources>

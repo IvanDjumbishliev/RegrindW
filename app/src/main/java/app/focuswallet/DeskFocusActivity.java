@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.media.AudioManager;
@@ -41,6 +42,9 @@ import java.util.Locale;
 
 public final class DeskFocusActivity extends Activity {
     private static final String MINUTES = "minutes";
+    private static final String WIDTH = "desk_width_cm";
+    private static final String DEPTH = "desk_depth_cm";
+    private static final String HEIGHT = "desk_height_cm";
     private static final int CAMERA_REQUEST = 7;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -48,15 +52,18 @@ public final class DeskFocusActivity extends Activity {
     private WalletStore store;
     private GLSurfaceView preview;
     private DeskArRenderer renderer;
+    private DeskZone.Size zoneSize;
     private Session session;
     private TextView title;
     private TextView details;
     private Button action;
+    private Button resize;
     private boolean cameraRunning;
     private boolean installRequested;
     private boolean permissionRequested;
     private boolean visible;
     private boolean complete;
+    private boolean resizing;
     private long insideSince;
     private long deadline;
     private int minutes;
@@ -74,6 +81,10 @@ public final class DeskFocusActivity extends Activity {
         super.onCreate(state);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         store = WalletStore.get(this);
+        SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+        DeskZone.Size standard = DeskZone.DEFAULT_SIZE;
+        zoneSize = new DeskZone.Size(preferences.getInt(WIDTH, standard.widthCm()),
+                preferences.getInt(DEPTH, standard.depthCm()), preferences.getInt(HEIGHT, standard.heightCm()));
         minutes = getIntent().getIntExtra(MINUTES, 25);
         if (state != null) {
             deadline = state.getLong("deadline");
@@ -89,6 +100,7 @@ public final class DeskFocusActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BACKGROUND);
         renderer = new DeskArRenderer(() -> runOnUiThread(this::cameraFailed));
+        renderer.setSize(zoneSize);
         preview = new GLSurfaceView(this);
         preview.setEGLContextClientVersion(2);
         preview.setPreserveEGLContextOnPause(true);
@@ -114,6 +126,11 @@ public final class DeskFocusActivity extends Activity {
         Ui.gap(panel, 4);
         panel.addView(details);
         Ui.gap(panel, 8);
+        resize = Ui.button(this, "", false, this::resizeZone);
+        LinearLayout.LayoutParams resizeLayout = new LinearLayout.LayoutParams(-1, -2);
+        resizeLayout.bottomMargin = Ui.dp(this, 8);
+        panel.addView(resize, resizeLayout);
+        updateResizeButton();
         action = Ui.button(this, "Back to Wallet", false, this::requestClose);
         panel.addView(action);
         FrameLayout.LayoutParams panelLayout = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
@@ -237,6 +254,7 @@ public final class DeskFocusActivity extends Activity {
     }
 
     private void updateFromCamera() {
+        if (resizing) return;
         DeskZone.Reading reading = renderer.reading();
         long now = SystemClock.elapsedRealtime();
         DeskZone.Position position = now - reading.time() <= 600 ? reading.position()
@@ -272,6 +290,28 @@ public final class DeskFocusActivity extends Activity {
         }
     }
 
+    private void resizeZone() {
+        if (deadline != 0 || resizing) return;
+        resizing = true;
+        insideSince = 0;
+        DeskSizeDialog.show(this, zoneSize, size -> {
+            zoneSize = size;
+            renderer.setSize(size);
+            getPreferences(MODE_PRIVATE).edit().putInt(WIDTH, size.widthCm())
+                    .putInt(DEPTH, size.depthCm()).putInt(HEIGHT, size.heightCm()).apply();
+            updateResizeButton();
+        }, () -> {
+            insideSince = 0;
+            resizing = false;
+        });
+    }
+
+    private void updateResizeButton() {
+        resize.setVisibility(deadline == 0 ? View.VISIBLE : View.GONE);
+        resize.setText(getString(R.string.desk_zone_resize_dimensions, zoneSize.widthCm(),
+                zoneSize.depthCm(), zoneSize.heightCm()));
+    }
+
     private void beginFocus(DeskZone.Reading reading) {
         if (!store.change((wallet, clock) -> wallet.startFocus(minutes, clock))) {
             toast("Could not start Desk Focus.");
@@ -280,6 +320,7 @@ public final class DeskFocusActivity extends Activity {
         }
         deadline = store.current().focus.deadline();
         renderer.lockZone();
+        updateResizeButton();
         try {
             DeskFocusAlarmService.report(deadline, reading);
             DeskFocusAlarmService.start(this, deadline);

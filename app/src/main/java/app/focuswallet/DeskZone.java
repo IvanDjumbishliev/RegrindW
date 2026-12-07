@@ -16,11 +16,16 @@ final class DeskZone {
                     && Math.abs(z) <= depthMeters() / 2 + margin
                     && y >= -0.035f - margin && y <= heightMeters() + margin;
         }
+
+        boolean justAbove(float x, float y, float z) {
+            return y > heightMeters() && y <= heightMeters() + .18f
+                    && Math.abs(x) <= widthMeters() / 2 && Math.abs(z) <= depthMeters() / 2;
+        }
     }
 
     record Reading(Position position, long time) {}
 
-    enum Position { SCANNING, READY_TO_PLACE, OUTSIDE, INSIDE, TRACKING_LOST }
+    enum Position { SCANNING, READY_TO_PLACE, OUTSIDE, NEAR_DESK, INSIDE, TRACKING_LOST }
 
     static final class Alert {
         private long lastInside;
@@ -46,7 +51,8 @@ final class DeskZone {
         }
 
         boolean shouldSound(long now) {
-            long delay = latest.position() == Position.OUTSIDE ? 450 : 2500;
+            long delay = latest.position() == Position.OUTSIDE || latest.position() == Position.NEAR_DESK
+                    ? 450 : 2500;
             return now - lastInside >= delay;
         }
     }

@@ -210,7 +210,7 @@ struct AppRestrictionsView: View {
             Section {
                 Label(status, systemImage: "shield").accessibilityIdentifier("screen-time-status")
                 if model.authorization == .approved {
-                    Button("Choose apps and categories") { showingPicker = true }
+                    Button("Choose apps, categories or websites") { showingPicker = true }
                         .accessibilityIdentifier("choose-blocked-apps")
                     if model.selectionCount > 0 {
                         Button("Clear selection", role: .destructive) {
@@ -242,7 +242,7 @@ struct AppRestrictionsView: View {
         case .unavailable: "Screen Time unavailable on this device."
         case .notDetermined: "Screen Time access hasn’t been requested."
         case .denied: "Screen Time access is off."
-        case .approved: "\(model.selectionCount) apps or categories selected."
+        case .approved: "\(model.selectionCount) apps, categories or websites selected."
         }
     }
 }

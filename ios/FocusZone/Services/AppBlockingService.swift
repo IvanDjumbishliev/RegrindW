@@ -39,7 +39,8 @@ final class AppBlockingService: AppBlocking {
 
     func apply(_ selection: FamilyActivitySelection, lease: ProtectionLease) throws {
         guard authorization == .approved else { throw BlockingError.unavailable }
-        guard !selection.applicationTokens.isEmpty || !selection.categoryTokens.isEmpty else {
+        guard !selection.applicationTokens.isEmpty || !selection.categoryTokens.isEmpty
+                || !selection.webDomainTokens.isEmpty else {
             throw BlockingError.emptySelection
         }
         guard ProtectionStore.directory != nil else { throw BlockingError.missingAppGroup }
@@ -59,6 +60,7 @@ final class AppBlockingService: AppBlocking {
                 store.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
                 store.shield.applicationCategories = selection.categoryTokens.isEmpty
                     ? nil : .specific(selection.categoryTokens)
+                store.shield.webDomains = selection.webDomainTokens.isEmpty ? nil : selection.webDomainTokens
             }
         } catch {
             clear(sessionID: lease.sessionID)

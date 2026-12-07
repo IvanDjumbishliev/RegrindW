@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "DDEBCE1BB4C2C20090426751"
+               BlueprintIdentifier = "C70E9AE6A0E5418B11BEB274"
                BuildableName = "FocusZone.app"
                BlueprintName = "FocusZone"
                ReferencedContainer = "container:FocusZone.xcodeproj">
@@ -30,7 +30,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "DDEBCE1BB4C2C20090426751"
+            BlueprintIdentifier = "C70E9AE6A0E5418B11BEB274"
             BuildableName = "FocusZone.app"
             BlueprintName = "FocusZone"
             ReferencedContainer = "container:FocusZone.xcodeproj">
@@ -41,7 +41,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "A65B577679F697878BC21DBD"
+               BlueprintIdentifier = "ADEA4D542ECFB74FB70DE2CE"
                BuildableName = "FocusZoneUITests.xctest"
                BlueprintName = "FocusZoneUITests"
                ReferencedContainer = "container:FocusZone.xcodeproj">
@@ -63,7 +63,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "DDEBCE1BB4C2C20090426751"
+            BlueprintIdentifier = "C70E9AE6A0E5418B11BEB274"
             BuildableName = "FocusZone.app"
             BlueprintName = "FocusZone"
             ReferencedContainer = "container:FocusZone.xcodeproj">
@@ -80,7 +80,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "DDEBCE1BB4C2C20090426751"
+            BlueprintIdentifier = "C70E9AE6A0E5418B11BEB274"
             BuildableName = "FocusZone.app"
             BlueprintName = "FocusZone"
             ReferencedContainer = "container:FocusZone.xcodeproj">

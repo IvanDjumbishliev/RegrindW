@@ -83,11 +83,12 @@ enum ProtectionStore {
         guard let directory else { throw CocoaError(.fileNoSuchFile) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let file = directory.appendingPathComponent(".lock")
-        let descriptor = Darwin.open(file.path, O_CREAT | O_RDWR, 0o600)
+        // O_EXLOCK takes an advisory flock(2) lock while opening, so every helper
+        // process shares one serialized view of the registration file. Closing the
+        // descriptor releases the lock, including when the process exits.
+        let descriptor = Darwin.open(file.path, O_CREAT | O_RDWR | O_EXLOCK, 0o600)
         guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
         defer { Darwin.close(descriptor) }
-        guard Darwin.flock(descriptor, LOCK_EX) == 0 else { throw CocoaError(.fileWriteUnknown) }
-        defer { _ = Darwin.flock(descriptor, LOCK_UN) }
         return try action(directory)
     }
 

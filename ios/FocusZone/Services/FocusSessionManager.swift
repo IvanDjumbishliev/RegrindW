@@ -117,6 +117,7 @@ final class FocusSessionManager {
 
     private func configureProtection(_ session: FocusSession, selection: FamilyActivitySelection, deadline: Date) {
         let hasSelection = !selection.applicationTokens.isEmpty || !selection.categoryTokens.isEmpty
+            || !selection.webDomainTokens.isEmpty
         let availability = ProtectionPolicy.availability(mode: session.settings.mode,
                                                          authorization: blocker.authorization,
                                                          hasSelection: hasSelection)
@@ -125,7 +126,7 @@ final class FocusSessionManager {
         case .unavailable, .needsAuthorization:
             protectionMessage = "Screen Time access is unavailable. Focus will continue without app restrictions."
         case .noSelection:
-            protectionMessage = "No apps or categories were selected. Focus will continue without app restrictions."
+            protectionMessage = "No restrictions were selected. Focus will continue without app restrictions."
         case .ready:
             do {
                 try blocker.apply(selection, lease: ProtectionLease(sessionID: session.id, deadline: deadline))

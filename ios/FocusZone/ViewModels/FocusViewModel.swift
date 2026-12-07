@@ -31,7 +31,6 @@ final class FocusViewModel: ObservableObject {
     private let statisticsService = StatisticsService()
     private var foreground = false
     private var motionRunning = false
-    private var earliestInteraction = Date.distantFuture
     private var reportedError: String?
 
     init(persistence: PersistenceService, blocker: any AppBlocking, motion: any MotionDetecting, isDemo: Bool) {
@@ -56,7 +55,9 @@ final class FocusViewModel: ObservableObject {
         }
     }
 
-    var selectionCount: Int { selection.applicationTokens.count + selection.categoryTokens.count }
+    var selectionCount: Int {
+        selection.applicationTokens.count + selection.categoryTokens.count + selection.webDomainTokens.count
+    }
 
     func sceneChanged(_ phase: ScenePhase) {
         foreground = phase == .active
@@ -64,7 +65,6 @@ final class FocusViewModel: ObservableObject {
             now = Date()
             manager.recover(at: now)
             publish()
-            if self.phase == .lockedIn { earliestInteraction = now.addingTimeInterval(0.7) }
             reloadHistory()
             authorization = manager.blocker.authorization
             syncMotion()
@@ -163,12 +163,6 @@ final class FocusViewModel: ObservableObject {
         publish()
     }
 
-    func interaction() {
-        let date = Date()
-        guard date >= earliestInteraction, phase == .lockedIn else { return }
-        reactToMovement(at: date)
-    }
-
     func requestAppAccess() async {
         guard !authorizing else { return }
         authorizing = true
@@ -207,7 +201,6 @@ final class FocusViewModel: ObservableObject {
         publish()
         guard phase == .lockedIn else { return }
         now = date
-        earliestInteraction = date.addingTimeInterval(0.7)
         placementHint = nil
         ar.stop()
         syncMotion()
@@ -263,10 +256,7 @@ final class FocusViewModel: ObservableObject {
     private func resume(at date: Date) {
         manager.mutate { $0.resume(at: date) }
         publish()
-        if phase == .lockedIn {
-            earliestInteraction = date.addingTimeInterval(0.6)
-            haptics.play(.placement)
-        }
+        if phase == .lockedIn { haptics.play(.placement) }
     }
 
     private func syncMotion() {

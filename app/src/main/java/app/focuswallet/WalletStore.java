@@ -131,7 +131,7 @@ final class WalletStore {
         data.put("unlock", encodeTimer(wallet.unlock));
         JSONArray history = new JSONArray();
         for (Wallet.Entry entry : wallet.history) {
-            history.put(new JSONObject().put("kind", entry.kind().name()).put("credits", entry.credits())
+            history.put(new JSONObject().put("kind", entry.kind().name()).put("creditUnits", entry.creditUnits())
                     .put("minutes", entry.minutes()).put("date", entry.date())
                     .put("spendingDay", entry.spendingDay()));
         }
@@ -158,8 +158,10 @@ final class WalletStore {
         if (history != null) {
             for (int i = 0; i < history.length(); i++) {
                 JSONObject entry = history.getJSONObject(i);
+                int creditUnits = entry.has("creditUnits") ? entry.getInt("creditUnits")
+                        : Wallet.units(entry.getInt("credits"));
                 wallet.history.add(new Wallet.Entry(Wallet.Kind.valueOf(entry.getString("kind")),
-                        entry.getInt("credits"), entry.getInt("minutes"), entry.getLong("date"),
+                        creditUnits, entry.getInt("minutes"), entry.getLong("date"),
                         entry.getString("spendingDay")));
             }
         }

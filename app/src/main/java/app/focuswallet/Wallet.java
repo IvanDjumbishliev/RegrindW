@@ -8,6 +8,7 @@ import java.util.List;
 
 final class Wallet {
     static final long MINUTE = 60_000L;
+    static final int UNITS_PER_CREDIT = 2;
 
     record Clock(long elapsed, long wall, int boot) {
         String day() {
@@ -18,7 +19,7 @@ final class Wallet {
 
     enum Kind { FOCUS, WITHDRAWAL, REFUND }
 
-    record Entry(Kind kind, int credits, int minutes, long date, String spendingDay) {}
+    record Entry(Kind kind, int creditUnits, int minutes, long date, String spendingDay) {}
 
     record Timer(long deadline, int boot, int minutes, int rate, String spendingDay) {
         static Timer start(Clock clock, int minutes, int rate) {
@@ -56,10 +57,10 @@ final class Wallet {
         dailyLimit = source.dailyLimit;
     }
 
-    int balance() {
+    int balanceUnits() {
         int balance = 0;
         for (Entry entry : history) {
-            balance += entry.credits();
+            balance += entry.creditUnits();
         }
         return balance;
     }
@@ -77,7 +78,7 @@ final class Wallet {
     }
 
     int availableMinutes(Clock clock) {
-        int affordable = balance() / rate;
+        int affordable = balanceUnits() / units(rate);
         return dailyLimit == 0 ? affordable : Math.min(affordable,
                 Math.max(0, dailyLimit - spentToday(clock)));
     }
@@ -153,7 +154,7 @@ final class Wallet {
 
     private void completeFocus(Clock clock) {
         long completedAt = clock.wall() - (clock.elapsed() - focus.deadline());
-        history.add(new Entry(Kind.FOCUS, focus.minutes(), focus.minutes(), completedAt, ""));
+        history.add(new Entry(Kind.FOCUS, units(focus.minutes()), focus.minutes(), completedAt, ""));
         cancelFocus();
     }
 
@@ -169,7 +170,8 @@ final class Wallet {
             return false;
         }
         unlock = Timer.start(clock, minutes, rate);
-        history.add(new Entry(Kind.WITHDRAWAL, -minutes * rate, minutes, clock.wall(), unlock.spendingDay()));
+        history.add(new Entry(Kind.WITHDRAWAL, -units(minutes * rate), minutes, clock.wall(),
+                unlock.spendingDay()));
         return true;
     }
 
@@ -177,10 +179,14 @@ final class Wallet {
         if (unlock == null) return false;
         int unused = (int) (unlock.remaining(clock) / MINUTE);
         if (unused > 0) {
-            history.add(new Entry(Kind.REFUND, unused * unlock.rate(), unused, clock.wall(),
+            history.add(new Entry(Kind.REFUND, units(unused * unlock.rate()), unused, clock.wall(),
                     unlock.spendingDay()));
         }
         unlock = null;
         return true;
+    }
+
+    static int units(int wholeCredits) {
+        return wholeCredits * UNITS_PER_CREDIT;
     }
 }

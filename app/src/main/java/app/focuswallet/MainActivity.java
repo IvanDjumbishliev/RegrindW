@@ -257,7 +257,7 @@ public final class MainActivity extends Activity {
         Wallet.Clock clock = store.clock();
         boolean connected = AppBlockerService.isConnected();
         boolean hasApps = !store.blocked().isEmpty();
-        balance.setText(NumberFormat.getIntegerInstance().format(wallet.balance()));
+        balance.setText(formatCredits(wallet.balanceUnits()));
         budget.setText("Unlock budget  ·  " + minutes(wallet.availableMinutes(clock)));
         statusTag.setText(wallet.unlock != null ? "UNLOCKED" : connected && hasApps ? "LOCKED" : "NO BLOCK");
         focusButton.setEnabled(wallet.focus == null && wallet.unlock == null);
@@ -271,7 +271,7 @@ public final class MainActivity extends Activity {
             if (wallet.deskSession == null) {
                 timerCaption.setText("FOCUS SESSION");
                 timerValue.setText(remaining);
-                timerDetail.setText("Earn " + credits(wallet.focus.minutes()) + " when the session ends. "
+                timerDetail.setText("Earn " + credits(Wallet.units(wallet.focus.minutes())) + " when the session ends. "
                         + "You can put your phone down or turn off the screen.");
             } else {
                 timerCaption.setText("DESK FOCUS");
@@ -303,7 +303,7 @@ public final class MainActivity extends Activity {
             timerCaption.setText("READY TO FOCUS");
             timerValue.setText("Your apps are locked");
             timerDetail.setText("Earn 1 credit per completed focus minute. Unlock minutes cost "
-                    + credits(wallet.rate) + " each.");
+                    + credits(Wallet.units(wallet.rate)) + " each.");
             timerAction.setVisibility(View.GONE);
         }
         handler.postDelayed(tick, 500);
@@ -362,7 +362,7 @@ public final class MainActivity extends Activity {
         Wallet wallet = store.current();
         int max = wallet.availableMinutes(store.clock());
         if (max == 0) {
-            toast(wallet.balance() < wallet.rate
+            toast(wallet.balanceUnits() < Wallet.units(wallet.rate)
                     ? "Complete a focus session to earn credits." : "Your daily unlock limit has been reached.");
             return;
         }
@@ -390,7 +390,7 @@ public final class MainActivity extends Activity {
                 int duration = number(input);
                 boolean valid = duration >= 1 && duration <= max;
                 spend.setEnabled(valid);
-                cost.setText(valid ? "Cost: " + credits(duration * wallet.rate) : "Enter " + durationHint);
+                cost.setText(valid ? "Cost: " + credits(Wallet.units(duration * wallet.rate)) : "Enter " + durationHint);
             };
             input.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
@@ -422,14 +422,14 @@ public final class MainActivity extends Activity {
         Wallet wallet = store.current();
         String limit = wallet.dailyLimit == 0 ? "Off" : minutes(wallet.dailyLimit);
         new AlertDialog.Builder(this).setTitle("Wallet settings").setItems(new String[] {
-                "Exchange rate  ·  " + credits(wallet.rate) + " per unlock minute",
+                "Exchange rate  ·  " + credits(Wallet.units(wallet.rate)) + " per unlock minute",
                 "Daily spending limit  ·  " + limit,
                 "App blocking & privacy",
                 notificationBlockingLabel()
         }, (dialog, selection) -> {
             switch (selection) {
                 case 0 -> choose("Exchange rate", RATES, wallet.rate,
-                        value -> credits(value) + " per unlock minute",
+                        value -> credits(Wallet.units(value)) + " per unlock minute",
                         value -> store.change((current, clock) -> {
                             current.rate = value;
                             return true;
@@ -546,8 +546,8 @@ public final class MainActivity extends Activity {
                     ((TextView) info.getChildAt(1)).setText(
                             minutes(entry.minutes()) + "  ·  " + dates.format(new Date(entry.date())));
                     TextView amount = (TextView) row.getChildAt(1);
-                    amount.setTextColor(entry.credits() > 0 ? Ui.LIME : Ui.INK);
-                    amount.setText((entry.credits() > 0 ? "+" : "−") + credits(Math.abs(entry.credits())));
+                    amount.setTextColor(entry.creditUnits() > 0 ? Ui.LIME : Ui.INK);
+                    amount.setText((entry.creditUnits() > 0 ? "+" : "−") + credits(Math.abs(entry.creditUnits())));
                     return row;
                 }
             });
@@ -582,7 +582,11 @@ public final class MainActivity extends Activity {
         return value + (value == 1 ? " minute" : " minutes");
     }
 
-    private static String credits(int value) {
-        return value + (value == 1 ? " credit" : " credits");
+    private static String formatCredits(int units) {
+        return NumberFormat.getNumberInstance().format((double) units / Wallet.UNITS_PER_CREDIT);
+    }
+
+    private static String credits(int units) {
+        return formatCredits(units) + (units == Wallet.UNITS_PER_CREDIT ? " credit" : " credits");
     }
 }

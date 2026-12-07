@@ -1,0 +1,50 @@
+name: Focus Zone iOS
+
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/focus-zone-ios.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/focus-zone-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: focus-zone-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Test the session engine
+        run: swift test --package-path ios
+      - name: Build app and extensions
+        run: |
+          xcodebuild -project ios/FocusZone.xcodeproj -scheme FocusZone \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Test accessible simulator flows
+        run: |
+          DEVICE=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          for runtime in sorted(runtimes, reverse=True):
+              phones = [device for device in runtimes[runtime] if device["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"])
+                  break
+          ')
+          test -n "$DEVICE"
+          xcodebuild -project ios/FocusZone.xcodeproj -scheme FocusZone \
+            -destination "id=$DEVICE" -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO test

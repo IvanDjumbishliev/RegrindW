@@ -8,7 +8,7 @@ Focus Wallet is an independent Android implementation of the screen-time wallet 
 
 | Regrind's workflow | Focus Wallet on Android |
 | --- | --- |
-| Select distracting apps and keep them locked | Search installed apps and enable blocking from Android Accessibility Settings. The blocker shows a lock screen over selected apps. |
+| Select distracting apps and keep them locked | Search installed apps and enable blocking from Android Accessibility Settings. The blocker brings Focus Wallet's lock screen to the foreground, so the selected app isn't left running under an overlay. |
 | Make changes to the block list | Adding an app is immediate. To remove an app, uncheck it and solve a five-letter word scramble. You can request a new puzzle or cancel to keep the app selected. |
 | Earn credits through focus | Start a 1–60 minute preset. Finish it to earn one credit per minute; ending early earns nothing. The timer continues with the screen off. |
 | Spend credits and re-lock | Unlock all selected apps for the chosen time. The default price is one credit per minute. Configure the exchange rate and daily unlock limit in Wallet settings. |
@@ -17,9 +17,11 @@ Focus Wallet is an independent Android implementation of the screen-time wallet 
 
 Unlock time counts down continuously, even with no selected app open. Timers use Android's elapsed clock, so changing the wall clock doesn't advance them. A device reboot discards active timers without adding a deposit or refund; it preserves the balance and history.
 
-Android blocking is voluntary and works at the app level in ordinary foreground use. It depends on Android delivering window events to the [Accessibility Service](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService). Users can disable the service or uninstall the app. Website and category blocking, motion checks, biometric withdrawals, coupons, social features, and widgets are outside this first version. The app has no account, analytics, or network permission; the wallet and selected package names stay on the device.
+Android blocking is voluntary and works at the app level in ordinary foreground use. It depends on Android delivering window events to the [Accessibility Service](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService). Android may still show an earlier static app thumbnail in Recents. Users can disable the service or uninstall the app. Website and category blocking, biometric withdrawals, coupons, social features, and widgets are outside this version. The app has no account, analytics, or network permission; the wallet and selected package names stay on the device.
 
 To also dismiss notifications from locked apps, open **Block list → Block notifications** and allow **Focus Wallet** in Android's Notification access settings. Android delivers notifications before Focus Wallet can dismiss them, so an alert may briefly appear or sound, and Android may keep protected notifications. New notifications can come through during an unlock; any still visible when the apps re-lock are dismissed. Previously dismissed notifications aren't restored. Focus Wallet uses the package name and notification key for filtering and doesn't read message contents or log notifications.
+
+With Notification access enabled, Focus Wallet can also tell Android to pause supported media sessions from locked apps. This helps with apps that continue playing audio in the background. Apps that don't expose compatible pause controls can't be paused through this permission. Other apps' playback is unaffected.
 
 ## Desk Focus
 

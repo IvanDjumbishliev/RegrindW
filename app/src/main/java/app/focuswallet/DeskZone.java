@@ -11,10 +11,16 @@ final class DeskZone {
         float heightMeters() { return heightCm / 100f; }
 
         boolean contains(float x, float y, float z, boolean alreadyInside) {
-            float margin = alreadyInside ? 0.02f : 0f;
-            return Math.abs(x) <= widthMeters() / 2 + margin
-                    && Math.abs(z) <= depthMeters() / 2 + margin
-                    && y >= -0.035f - margin && y <= heightMeters() + margin;
+            float widthMargin = edgeMargin(widthMeters(), .16f, alreadyInside);
+            float depthMargin = edgeMargin(depthMeters(), .20f, alreadyInside);
+            float heightMargin = edgeMargin(heightMeters(), .12f, alreadyInside);
+            return Math.abs(x) <= widthMeters() / 2 + widthMargin
+                    && Math.abs(z) <= depthMeters() / 2 + depthMargin
+                    && y >= -0.035f - heightMargin && y <= heightMeters() + heightMargin;
+        }
+
+        private static float edgeMargin(float dimension, float standardThreshold, boolean alreadyInside) {
+            return alreadyInside ? .02f * Math.min(1f, dimension / standardThreshold) : 0f;
         }
 
         boolean justAbove(float x, float y, float z) {

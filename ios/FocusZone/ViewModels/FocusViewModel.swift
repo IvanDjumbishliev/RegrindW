@@ -64,6 +64,7 @@ final class FocusViewModel: ObservableObject {
             now = Date()
             manager.recover(at: now)
             publish()
+            if self.phase == .lockedIn { earliestInteraction = now.addingTimeInterval(0.7) }
             reloadHistory()
             authorization = manager.blocker.authorization
             syncMotion()

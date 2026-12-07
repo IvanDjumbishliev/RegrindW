@@ -73,9 +73,9 @@ public final class AppBlockerService extends AccessibilityService {
                 || event.getPackageName() == null) return;
 
         String packageName = event.getPackageName().toString();
-        if (getPackageName().equals(packageName)
-                && !MainActivity.class.getName().contentEquals(
-                event.getClassName() == null ? "" : event.getClassName())) {
+        String windowClass = event.getClassName() == null ? "" : event.getClassName().toString();
+        if (getPackageName().equals(packageName) && !MainActivity.class.getName().equals(windowClass)
+                && !DeskFocusActivity.class.getName().equals(windowClass)) {
             // Accessibility events from the block screen itself are not app switches.
             return;
         }
@@ -153,7 +153,8 @@ public final class AppBlockerService extends AccessibilityService {
         panel.addView(message);
         Ui.gap(panel, 24);
         panel.addView(Ui.button(this, "Open Focus Wallet", true, () -> {
-            Intent openWallet = new Intent(this, MainActivity.class)
+            Intent openWallet = DeskFocusAlarmService.active() ? DeskFocusActivity.resumeIntent(this)
+                    : new Intent(this, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             startActivity(openWallet);
         }));

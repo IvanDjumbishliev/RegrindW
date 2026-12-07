@@ -318,12 +318,23 @@ public final class MainActivity extends Activity {
     }
 
     private void showFocus() {
-        choose("Focus session", FOCUS_LENGTHS, 25, MainActivity::minutes, duration -> {
+        new AlertDialog.Builder(this).setTitle("Start focus")
+                .setItems(new String[] {"Desk Focus · camera and movement alert", "Timer only · camera off"},
+                        (dialog, choice) -> chooseFocusLength(choice == 0))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void chooseFocusLength(boolean deskFocus) {
+        choose(deskFocus ? "Desk Focus duration" : "Focus session", FOCUS_LENGTHS, 25, MainActivity::minutes, duration -> {
+            if (deskFocus) {
+                startActivity(DeskFocusActivity.createIntent(this, duration));
+                return;
+            }
             if (!store.change((wallet, clock) -> wallet.startFocus(duration, clock))) {
                 toast("Could not start a focus session.");
             }
             refreshWallet();
-        }, "Start focus");
+        }, deskFocus ? "Set up rectangle" : "Start focus");
     }
 
     private void showWithdrawal() {

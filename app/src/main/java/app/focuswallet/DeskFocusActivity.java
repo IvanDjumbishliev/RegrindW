@@ -1,0 +1,371 @@
+package app.focuswallet;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Insets;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.opengl.GLSurfaceView;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+import android.window.OnBackInvokedDispatcher;
+
+import com.google.ar.core.ArCoreApk;
+import com.google.ar.core.Config;
+import com.google.ar.core.Session;
+import com.google.ar.core.exceptions.CameraNotAvailableException;
+import com.google.ar.core.exceptions.FatalException;
+import com.google.ar.core.exceptions.UnavailableException;
+
+import java.util.Locale;
+
+public final class DeskFocusActivity extends Activity {
+    private static final String MINUTES = "minutes";
+    private static final int CAMERA_REQUEST = 7;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable tick = this::refreshDesk;
+    private WalletStore store;
+    private GLSurfaceView preview;
+    private DeskArRenderer renderer;
+    private Session session;
+    private TextView title;
+    private TextView details;
+    private Button action;
+    private boolean cameraRunning;
+    private boolean installRequested;
+    private boolean permissionRequested;
+    private boolean visible;
+    private boolean complete;
+    private long insideSince;
+    private long deadline;
+    private int minutes;
+
+    static Intent createIntent(Context context, int minutes) {
+        return new Intent(context, DeskFocusActivity.class).putExtra(MINUTES, minutes);
+    }
+
+    static Intent resumeIntent(Context context) {
+        return new Intent(context, DeskFocusActivity.class).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        store = WalletStore.get(this);
+        minutes = getIntent().getIntExtra(MINUTES, 25);
+        if (state != null) {
+            deadline = state.getLong("deadline");
+            installRequested = state.getBoolean("installRequested");
+            permissionRequested = state.getBoolean("permissionRequested");
+        }
+        render();
+        if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::requestClose);
+    }
+
+    private void render() {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Ui.BACKGROUND);
+        renderer = new DeskArRenderer(() -> runOnUiThread(this::cameraFailed));
+        preview = new GLSurfaceView(this);
+        preview.setEGLContextClientVersion(2);
+        preview.setPreserveEGLContextOnPause(true);
+        preview.setRenderer(renderer);
+        preview.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
+        preview.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                if (cameraRunning && deadline == 0) renderer.tap(event.getX(), event.getY());
+                view.performClick();
+            }
+            return true;
+        });
+        root.addView(preview, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout panel = Ui.column(this);
+        Ui.pad(panel, 16, 12, 16, 12);
+        panel.setBackground(Ui.background(this, 0xF21D221C, 18));
+        panel.addView(Ui.eyebrow(this, "DESK FOCUS  /  " + minutes + " MIN", Ui.LIME));
+        Ui.gap(panel, 4);
+        title = Ui.text(this, "", 24, Ui.INK, true);
+        details = Ui.text(this, "", 15, Ui.MUTED, false);
+        panel.addView(title);
+        Ui.gap(panel, 4);
+        panel.addView(details);
+        Ui.gap(panel, 8);
+        action = Ui.button(this, "Back to Wallet", false, this::requestClose);
+        panel.addView(action);
+        FrameLayout.LayoutParams panelLayout = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        int margin = Ui.dp(this, 16);
+        panelLayout.setMargins(margin, 0, margin, margin);
+        root.addView(panel, panelLayout);
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            panel.setOnApplyWindowInsetsListener((view, insets) -> {
+                Insets edges = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                FrameLayout.LayoutParams layout = (FrameLayout.LayoutParams) view.getLayoutParams();
+                layout.setMargins(margin + edges.left, 0, margin + edges.right, margin + edges.bottom);
+                view.setLayoutParams(layout);
+                return insets;
+            });
+        }
+        setContentView(root);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        visible = true;
+        if (complete) return;
+        if (deadline != 0 && !focusIsRunning()) {
+            endDisplay();
+        } else if (deadline != 0 && session == null) {
+            show("Desk position lost", "The camera session restarted. End this session to set a new rectangle.",
+                    "End session", this::requestClose);
+            handler.post(tick);
+        } else if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startCamera();
+        } else if (deadline != 0) {
+            show("Camera access is off", "End this session, then enable the camera when setting up Desk Focus again.",
+                    "End session", this::requestClose);
+            handler.post(tick);
+        } else {
+            showCameraPermission();
+        }
+    }
+
+    private void showCameraPermission() {
+        boolean openSettings = permissionRequested
+                && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA);
+        show("Use the camera to place a rectangle",
+                "Desk Focus uses the rear camera to track the phone’s position. It doesn’t record or send images. "
+                        + "Keep the lens clear and your media volume comfortable.",
+                openSettings ? "Open camera permissions" : "Enable camera", () -> {
+                    if (openSettings) {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", getPackageName(), null)));
+                    } else {
+                        permissionRequested = true;
+                        requestPermissions(new String[] {Manifest.permission.CAMERA}, CAMERA_REQUEST);
+                    }
+                });
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != CAMERA_REQUEST || !visible) return;
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startCamera();
+        } else {
+            showCameraPermission();
+        }
+    }
+
+    private void startCamera() {
+        if (cameraRunning) return;
+        try {
+            if (session == null) {
+                if (ArCoreApk.getInstance().requestInstall(this, !installRequested)
+                        == ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
+                    installRequested = true;
+                    show("Setting up AR", "Follow Android’s prompt to install or update Google Play Services for AR.",
+                            "Back to Wallet", this::requestClose);
+                    return;
+                }
+                session = new Session(this);
+                Config config = session.getConfig();
+                config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL);
+                config.setLightEstimationMode(Config.LightEstimationMode.DISABLED);
+                session.configure(config);
+            }
+            session.resume();
+        } catch (UnavailableException | CameraNotAvailableException | SecurityException | FatalException error) {
+            Log.w("DeskFocus", "Could not start AR tracking", error);
+            show("Desk Focus is unavailable",
+                    deadline == 0 ? "Check camera access and Google Play Services for AR. You can still use the regular focus timer."
+                            : "End this session, then check camera access before starting Desk Focus again.",
+                    deadline == 0 ? "Back to Wallet" : "End session", this::requestClose);
+            if (deadline != 0) handler.post(tick);
+            return;
+        }
+        cameraRunning = true;
+        renderer.setSession(session, getWindowManager().getDefaultDisplay().getRotation());
+        preview.onResume();
+        preview.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        handler.post(tick);
+    }
+
+    private void cameraFailed() {
+        if (!cameraRunning) return;
+        stopCamera();
+        show("Camera stopped", "Return to Wallet and try Desk Focus again.",
+                deadline == 0 ? "Back to Wallet" : "End session", this::requestClose);
+        if (deadline != 0) handler.post(tick);
+    }
+
+    private void refreshDesk() {
+        handler.removeCallbacks(tick);
+        if (!visible || complete) return;
+        if (deadline != 0 && !focusIsRunning()) {
+            endDisplay();
+            return;
+        }
+        if (cameraRunning) updateFromCamera();
+        if (cameraRunning || deadline != 0) handler.postDelayed(tick, 120);
+    }
+
+    private void updateFromCamera() {
+        DeskZone.Reading reading = renderer.reading();
+        long now = SystemClock.elapsedRealtime();
+        DeskZone.Position position = now - reading.time() <= 600 ? reading.position()
+                : deadline == 0 ? DeskZone.Position.SCANNING : DeskZone.Position.TRACKING_LOST;
+        if (deadline != 0) {
+            if (now - reading.time() <= 600) DeskFocusAlarmService.report(deadline, reading);
+            String countdown = formatTime(Math.max(0, deadline - now));
+            String description = switch (position) {
+                case INSIDE -> "Phone inside the rectangle.";
+                case OUTSIDE -> "Phone outside the rectangle. Put it back to stop the alert.";
+                default -> "Position unavailable. Point the rear camera toward the same area.";
+            };
+            show(countdown, description, "End session", this::requestClose);
+            return;
+        }
+        if (position != DeskZone.Position.INSIDE) insideSince = 0;
+        switch (position) {
+            case SCANNING -> show("Scan a desk", "Move the camera slowly around a well-lit, textured surface.",
+                    "Back to Wallet", this::requestClose);
+            case READY_TO_PLACE -> show("Tap a flat surface",
+                    "Tap where you want the center of the rectangle.", "Back to Wallet", this::requestClose);
+            case OUTSIDE -> show("Put your phone in the rectangle",
+                    "Use a stand or prop so the rear camera can see the area. The timer starts when the phone stays inside.",
+                    "Back to Wallet", this::requestClose);
+            case TRACKING_LOST -> show("Find the rectangle again",
+                    "Point the rear camera back toward the surface you scanned.", "Back to Wallet", this::requestClose);
+            case INSIDE -> {
+                if (insideSince == 0) insideSince = reading.time();
+                show("Hold position", "Desk Focus starts automatically. Leave the camera clear.",
+                        "Back to Wallet", this::requestClose);
+                if (reading.time() - insideSince >= DeskZone.PLACEMENT_TIME) beginFocus(reading);
+            }
+        }
+    }
+
+    private void beginFocus(DeskZone.Reading reading) {
+        if (!store.change((wallet, clock) -> wallet.startFocus(minutes, clock))) {
+            toast("Could not start Desk Focus.");
+            finish();
+            return;
+        }
+        deadline = store.current().focus.deadline();
+        renderer.lockZone();
+        try {
+            DeskFocusAlarmService.report(deadline, reading);
+            DeskFocusAlarmService.start(this, deadline);
+        } catch (IllegalStateException | SecurityException error) {
+            Log.w("DeskFocus", "Could not start movement alert", error);
+            store.change((wallet, clock) -> wallet.cancelFocus());
+            toast("Could not start the movement alert.");
+            finish();
+        }
+    }
+
+    private boolean focusIsRunning() {
+        Wallet.Timer focus = store.current().focus;
+        return focus != null && focus.deadline() == deadline;
+    }
+
+    private void requestClose() {
+        if (deadline == 0 || !focusIsRunning()) {
+            finish();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("End Desk Focus?")
+                .setMessage("The movement alert stops, and this unfinished session earns no credits.")
+                .setNegativeButton("Keep focusing", null)
+                .setPositiveButton("End session", (dialog, button) -> {
+                    if (focusIsRunning()) store.change((wallet, clock) -> wallet.cancelFocus());
+                    DeskFocusAlarmService.stop(this, deadline);
+                    finish();
+                }).show();
+    }
+
+    private void endDisplay() {
+        complete = true;
+        stopCamera();
+        DeskFocusAlarmService.stop(this, deadline);
+        show("Desk Focus ended", "Check your balance in Wallet.", "Back to Wallet", this::finish);
+    }
+
+    private void show(String headline, String message, String label, Runnable click) {
+        if (!headline.contentEquals(title.getText())) title.setText(headline);
+        if (!message.contentEquals(details.getText())) details.setText(message);
+        if (!label.contentEquals(action.getText())) action.setText(label);
+        action.setOnClickListener(view -> click.run());
+    }
+
+    private void stopCamera() {
+        if (!cameraRunning) return;
+        preview.onPause();
+        session.pause();
+        renderer.setSession(null, 0);
+        cameraRunning = false;
+        insideSince = 0;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    @Override protected void onPause() {
+        visible = false;
+        handler.removeCallbacks(tick);
+        stopCamera();
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        if (session != null) session.close();
+        super.onDestroy();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putLong("deadline", deadline);
+        state.putBoolean("installRequested", installRequested);
+        state.putBoolean("permissionRequested", permissionRequested);
+    }
+
+    // On Android 13 and later, the dispatcher registered in onCreate handles Back.
+    @SuppressLint("GestureBackNavigation")
+    @Override public void onBackPressed() {
+        requestClose();
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    private static String formatTime(long remaining) {
+        long seconds = (remaining + 999) / 1000;
+        return String.format(Locale.getDefault(), "%02d:%02d", seconds / 60, seconds % 60);
+    }
+}

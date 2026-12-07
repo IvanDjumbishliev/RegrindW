@@ -21,6 +21,16 @@ Android blocking is voluntary and works at the app level in ordinary foreground 
 
 To also dismiss notifications from locked apps, open **Block list → Block notifications** and allow **Focus Wallet** in Android's Notification access settings. Android delivers notifications before Focus Wallet can dismiss them, so an alert may briefly appear or sound, and Android may keep protected notifications. New notifications can come through during an unlock; any still visible when the apps re-lock are dismissed. Previously dismissed notifications aren't restored. Focus Wallet uses the package name and notification key for filtering and doesn't read message contents or log notifications.
 
+## Desk Focus
+
+1. Choose **Start focus → Desk Focus**, select a duration, and allow camera access.
+2. Scan a well-lit, textured desk or table, then tap the surface to place the 3D rectangle. You can tap another spot before the timer starts.
+3. Use a phone stand inside the rectangle with the rear camera unobstructed. Hold the phone inside for about two seconds to start the timer.
+
+The app repeats an alert at your media volume after the camera leaves the rectangle or tracking is unavailable for a few seconds. It stops when the app can see that the phone is back inside, when the timer expires, or when you end the session. Leaving the Desk Focus screen pauses the camera, so return to it for the app to verify the phone's position. Focus Wallet doesn't record or upload camera frames.
+
+Desk Focus requires a compatible device with [Google Play Services for AR](https://developers.google.com/ar/develop/java/enable-arcore). A covered camera, a textureless surface, or poor lighting can prevent tracking. **Timer only** is still available without camera access and works with the screen off.
+
 ## Build and install
 
 Requires Android 8.0 or later on the device, JDK 17 or newer, and Android SDK Platform 36 with Build Tools 36.0.0. Open the repository in Android Studio or use the Gradle wrapper:

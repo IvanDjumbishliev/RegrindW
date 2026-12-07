@@ -1,20 +1,25 @@
 package app.focuswallet;
 
 final class DeskZone {
-    static final float HALF_WIDTH = 0.14f;
-    static final float HALF_LENGTH = 0.19f;
-    static final float HEIGHT = 0.24f;
+    static final Size DEFAULT_SIZE = new Size(28, 38, 24);
     static final long PLACEMENT_TIME = 1600;
+
+    record Size(int widthCm, int depthCm, int heightCm) {
+        float widthMeters() { return widthCm / 100f; }
+        float depthMeters() { return depthCm / 100f; }
+        float heightMeters() { return heightCm / 100f; }
+
+        boolean contains(float x, float y, float z, boolean alreadyInside) {
+            float margin = alreadyInside ? 0.02f : 0f;
+            return Math.abs(x) <= widthMeters() / 2 + margin
+                    && Math.abs(z) <= depthMeters() / 2 + margin
+                    && y >= -0.035f - margin && y <= heightMeters() + margin;
+        }
+    }
 
     record Reading(Position position, long time) {}
 
     enum Position { SCANNING, READY_TO_PLACE, OUTSIDE, INSIDE, TRACKING_LOST }
-
-    static boolean contains(float x, float y, float z, boolean alreadyInside) {
-        float margin = alreadyInside ? 0.02f : 0f;
-        return Math.abs(x) <= HALF_WIDTH + margin && Math.abs(z) <= HALF_LENGTH + margin
-                && y >= -0.035f - margin && y <= HEIGHT + margin;
-    }
 
     static final class Alert {
         private long lastInside;

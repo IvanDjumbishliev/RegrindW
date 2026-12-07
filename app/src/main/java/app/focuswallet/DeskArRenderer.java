@@ -32,7 +32,9 @@ final class DeskArRenderer implements GLSurfaceView.Renderer {
 
     private final FloatBuffer quad = floats(-1, -1, 1, -1, -1, 1, 1, 1);
     private final FloatBuffer cameraUvs = floats(0, 0, 0, 0, 0, 0, 0, 0);
-    private final FloatBuffer corners = boxCorners();
+    private final FloatBuffer corners = floats(
+            -.5f, 0, -.5f, .5f, 0, -.5f, .5f, 0, .5f, -.5f, 0, .5f,
+            -.5f, 1, -.5f, .5f, 1, -.5f, .5f, 1, .5f, -.5f, 1, .5f);
     private final ShortBuffer edges = indexes(0, 1, 1, 2, 2, 3, 3, 0,
             4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7);
     private final float[] projection = new float[16];
@@ -43,12 +45,17 @@ final class DeskArRenderer implements GLSurfaceView.Renderer {
     private final AtomicReference<Tap> pendingTap = new AtomicReference<>();
     private final Runnable cameraFailed;
 
-    private volatile DeskZone.Reading reading = new DeskZone.Reading(DeskZone.Position.SCANNING, 0);
+    private record Observation(DeskZone.Reading reading, DeskZone.Size size) {}
+
+    private volatile Observation observation = new Observation(
+            new DeskZone.Reading(DeskZone.Position.SCANNING, 0), DeskZone.DEFAULT_SIZE);
     private volatile Session session;
     private volatile int rotation;
     private volatile boolean zoneLocked;
+    private volatile DeskZone.Size requestedSize = DeskZone.DEFAULT_SIZE;
 
     private Anchor anchor;
+    private DeskZone.Size size = DeskZone.DEFAULT_SIZE;
     private boolean wasInside;
     private int width;
     private int height;
@@ -82,8 +89,14 @@ final class DeskArRenderer implements GLSurfaceView.Renderer {
         zoneLocked = true;
     }
 
+    void setSize(DeskZone.Size size) {
+        if (!zoneLocked) requestedSize = size;
+    }
+
     DeskZone.Reading reading() {
-        return reading;
+        Observation sample = observation;
+        if (sample.size().equals(requestedSize)) return sample.reading();
+        return new DeskZone.Reading(DeskZone.Position.TRACKING_LOST, 0);
     }
 
     @Override public void onSurfaceCreated(GL10 unused, EGLConfig config) {
@@ -155,10 +168,16 @@ final class DeskArRenderer implements GLSurfaceView.Renderer {
         if (frame.getTimestamp() != 0) drawCamera();
 
         Camera camera = frame.getCamera();
+        DeskZone.Size nextSize = requestedSize;
+        boolean resized = !nextSize.equals(size);
+        if (resized) {
+            size = nextSize;
+            wasInside = false;
+        }
         Tap tap = pendingTap.getAndSet(null);
         boolean tracking = camera.getTrackingState() == TrackingState.TRACKING;
         if (tracking && tap != null && !zoneLocked) placeAnchor(frame, tap);
-        if (frame.getTimestamp() != lastFrameTimestamp || tap != null) {
+        if (frame.getTimestamp() != lastFrameTimestamp || tap != null || resized) {
             lastFrameTimestamp = frame.getTimestamp();
             updatePosition(current, camera, tracking);
         }
@@ -190,10 +209,10 @@ final class DeskArRenderer implements GLSurfaceView.Renderer {
             position = DeskZone.Position.TRACKING_LOST;
         } else {
             Pose location = anchor.getPose().inverse().compose(camera.getPose());
-            wasInside = DeskZone.contains(location.tx(), location.ty(), location.tz(), wasInside);
+            wasInside = size.contains(location.tx(), location.ty(), location.tz(), wasInside);
             position = wasInside ? DeskZone.Position.INSIDE : DeskZone.Position.OUTSIDE;
         }
-        reading = new DeskZone.Reading(position, SystemClock.elapsedRealtime());
+        observation = new Observation(new DeskZone.Reading(position, SystemClock.elapsedRealtime()), size);
     }
 
     private void drawCamera() {
@@ -211,6 +230,7 @@ final class DeskArRenderer implements GLSurfaceView.Renderer {
         camera.getProjectionMatrix(projection, 0, 0.015f, 50f);
         camera.getViewMatrix(view, 0);
         pose.toMatrix(model, 0);
+        Matrix.scaleM(model, 0, size.widthMeters(), size.heightMeters(), size.depthMeters());
         Matrix.multiplyMM(cameraMatrix, 0, projection, 0, view, 0);
         Matrix.multiplyMM(boxMatrix, 0, cameraMatrix, 0, model, 0);
         GLES20.glUseProgram(boxProgram);
@@ -249,14 +269,6 @@ final class DeskArRenderer implements GLSurfaceView.Renderer {
         GLES20.glShaderSource(shader, source);
         GLES20.glCompileShader(shader);
         return shader;
-    }
-
-    private static FloatBuffer boxCorners() {
-        float x = DeskZone.HALF_WIDTH;
-        float z = DeskZone.HALF_LENGTH;
-        float y = DeskZone.HEIGHT;
-        return floats(-x, 0, -z, x, 0, -z, x, 0, z, -x, 0, z,
-                -x, y, -z, x, y, -z, x, y, z, -x, y, z);
     }
 
     private static FloatBuffer floats(float... values) {

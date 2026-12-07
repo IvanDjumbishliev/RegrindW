@@ -124,6 +124,7 @@ final class WalletStore {
     private static JSONObject encode(Wallet wallet) throws JSONException {
         JSONObject data = new JSONObject().put("rate", wallet.rate).put("dailyLimit", wallet.dailyLimit);
         data.put("focus", encodeTimer(wallet.focus));
+        if (wallet.focus != null) data.put("creditedFocusMinutes", wallet.creditedFocusMinutes);
         if (wallet.deskSession != null) {
             data.put("deskSession", new JSONObject().put("id", wallet.deskSession.id())
                     .put("pausedAt", wallet.deskSession.pausedAt()));
@@ -149,6 +150,7 @@ final class WalletStore {
         wallet.rate = data.optInt("rate", 1);
         wallet.dailyLimit = data.optInt("dailyLimit");
         wallet.focus = decodeTimer(data.optJSONObject("focus"));
+        if (wallet.focus != null) wallet.creditedFocusMinutes = data.optInt("creditedFocusMinutes");
         JSONObject desk = data.optJSONObject("deskSession");
         if (wallet.focus != null && desk != null) {
             wallet.deskSession = new Wallet.DeskSession(desk.getLong("id"), desk.getLong("pausedAt"));

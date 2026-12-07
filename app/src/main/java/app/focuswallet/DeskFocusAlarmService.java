@@ -123,6 +123,8 @@ public final class DeskFocusAlarmService extends Service {
             store.change((current, clock) -> current.resumeDeskFocus(id, clock));
         } else if (lastInside >= wallet.focus.deadline()) {
             return store.change((current, clock) -> current.completeDeskFocus(id, lastInside, clock));
+        } else if (wallet.hasFocusCreditsDue(lastInside)) {
+            store.change((current, clock) -> current.creditDeskFocus(id, lastInside, clock));
         }
         return false;
     }

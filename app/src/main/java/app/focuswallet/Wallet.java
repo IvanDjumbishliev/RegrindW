@@ -9,6 +9,7 @@ import java.util.List;
 final class Wallet {
     static final long MINUTE = 60_000L;
     static final int UNITS_PER_CREDIT = 2;
+    static final int FOCUS_UNITS_PER_MINUTE = 1;
 
     record Clock(long elapsed, long wall, int boot) {
         String day() {
@@ -39,6 +40,7 @@ final class Wallet {
 
     final List<Entry> history;
     Timer focus;
+    int creditedFocusMinutes;
     DeskSession deskSession;
     Timer unlock;
     int rate = 1;
@@ -51,6 +53,7 @@ final class Wallet {
     Wallet(Wallet source) {
         history = new ArrayList<>(source.history);
         focus = source.focus;
+        creditedFocusMinutes = source.creditedFocusMinutes;
         deskSession = source.deskSession;
         unlock = source.unlock;
         rate = source.rate;
@@ -91,7 +94,7 @@ final class Wallet {
 
     private boolean focusNeedsSettlement(Clock clock) {
         return focus != null && (focus.boot() != clock.boot()
-                || (deskSession == null && focus.remaining(clock) == 0));
+                || (deskSession == null && (focus.remaining(clock) == 0 || hasFocusCreditsDue(clock.elapsed()))));
     }
 
     boolean needsSettlement(Clock clock) {
@@ -101,8 +104,12 @@ final class Wallet {
     boolean settle(Clock clock) {
         boolean changed = false;
         if (focusNeedsSettlement(clock)) {
-            if (focus.boot() == clock.boot()) completeFocus(clock);
-            else cancelFocus();
+            if (focus.boot() != clock.boot()) {
+                cancelFocus();
+            } else {
+                postFocusCredits(clock.elapsed(), clock);
+                if (focus.remaining(clock) == 0) cancelFocus();
+            }
             changed = true;
         }
         if (unlock != null && unlock.remaining(clock) == 0) {
@@ -132,6 +139,7 @@ final class Wallet {
         if (!matchesDeskSession(id) || deskSession.paused()) return false;
         long start = focus.deadline() - focus.minutes() * MINUTE;
         long pausedAt = Math.max(start, Math.min(lastInside, clock.elapsed()));
+        postFocusCredits(pausedAt, clock);
         deskSession = new DeskSession(id, pausedAt);
         return true;
     }
@@ -148,19 +156,41 @@ final class Wallet {
     boolean completeDeskFocus(long id, long verifiedInsideAt, Clock clock) {
         if (!matchesDeskSession(id) || deskSession.paused() || focus.boot() != clock.boot()
                 || verifiedInsideAt < focus.deadline() || focus.remaining(clock) != 0) return false;
-        completeFocus(clock);
-        return true;
+        postFocusCredits(verifiedInsideAt, clock);
+        return cancelFocus();
     }
 
-    private void completeFocus(Clock clock) {
-        long completedAt = clock.wall() - (clock.elapsed() - focus.deadline());
-        history.add(new Entry(Kind.FOCUS, units(focus.minutes()), focus.minutes(), completedAt, ""));
-        cancelFocus();
+    boolean creditDeskFocus(long id, long verifiedInsideAt, Clock clock) {
+        return matchesDeskSession(id) && !deskSession.paused() && focus.boot() == clock.boot()
+                && postFocusCredits(verifiedInsideAt, clock);
+    }
+
+    boolean hasFocusCreditsDue(long elapsed) {
+        return focus != null && focusedMinutesThrough(elapsed) > creditedFocusMinutes;
+    }
+
+    private int focusedMinutesThrough(long elapsed) {
+        long start = focus.deadline() - focus.minutes() * MINUTE;
+        return (int) Math.min(focus.minutes(), Math.max(0, (elapsed - start) / MINUTE));
+    }
+
+    private boolean postFocusCredits(long elapsed, Clock clock) {
+        int minutes = focusedMinutesThrough(Math.min(elapsed, clock.elapsed()));
+        if (minutes <= creditedFocusMinutes) return false;
+        long lastMinuteAt = focus.deadline() - (focus.minutes() - minutes) * MINUTE;
+        long date = clock.wall() - (clock.elapsed() - lastMinuteAt);
+        Entry entry = new Entry(Kind.FOCUS, minutes * FOCUS_UNITS_PER_MINUTE, minutes, date, "");
+        // No other transactions can post during focus, so this session's deposit is the last entry.
+        if (creditedFocusMinutes == 0) history.add(entry);
+        else history.set(history.size() - 1, entry);
+        creditedFocusMinutes = minutes;
+        return true;
     }
 
     boolean cancelFocus() {
         if (focus == null) return false;
         focus = null;
+        creditedFocusMinutes = 0;
         deskSession = null;
         return true;
     }

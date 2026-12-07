@@ -15,7 +15,6 @@ struct LockedInView: View {
             Text(session.evidence == .timerOnly ? "Your focus timer is running." : "Keep your phone still.")
                 .foregroundStyle(.white.opacity(0.88))
             CountdownRing(remaining: model.remaining, duration: session.settings.duration)
-                .onTapGesture(perform: model.interaction)
             if session.evidence == .timerOnly {
                 Text("Motion checks are off.").font(.footnote).foregroundStyle(.white.opacity(0.86))
             } else if !model.motionMonitoring {

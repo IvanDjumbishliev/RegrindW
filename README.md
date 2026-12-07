@@ -27,11 +27,11 @@ With Notification access enabled, Focus Wallet can also tell Android to pause su
 
 1. Choose **Start focus → Desk Focus**, select a duration, and allow camera access.
 2. Scan a well-lit, textured desk or table, then tap the surface to place the 3D rectangle. Before the timer starts, you can tap another spot or use **Resize rectangle** to set its width, depth, and height. The app remembers the last size you applied.
-3. Use a phone stand inside the rectangle with the rear camera unobstructed. Hold the phone inside for about two seconds to start the timer.
+3. Lower the phone **screen-up** into the rectangle and let it settle to start the timer. If the desk covers the rear lens near the end of placement, motion sensors can keep the timer running while the phone rests flat. A stand with a clear rear camera view also works.
 
-The countdown pauses when the phone moves outside the rectangle or tracking is lost. When the camera verifies that the phone is back inside, the countdown resumes from where it stopped. Only verified time inside counts toward earning credits. The app repeats an alert at your media volume when the phone moves out or tracking stays unavailable for a few seconds. Returning inside silences it, and **End session** stops it anytime. Leaving the Desk Focus screen pauses the camera and countdown, so return to that screen for the app to verify the phone's position. Focus Wallet doesn't record or upload camera frames.
+The countdown pauses when the phone moves outside the rectangle or its position can no longer be confirmed. Motion sensors can detect a pickup while the camera is covered, but they cannot locate the rectangle. To resume, briefly let the rear camera see the rectangle's area again before setting the phone back down. The app repeats an alert at your media volume when the phone moves out or tracking stays unavailable for a few seconds. Returning inside silences it, and **End session** stops it anytime. Leaving the Desk Focus screen pauses the camera and countdown. Focus Wallet doesn't record or upload camera frames.
 
-Desk Focus requires a compatible device with [Google Play Services for AR](https://developers.google.com/ar/develop/java/enable-arcore). A covered camera, a textureless surface, or poor lighting can prevent tracking. **Timer only** is still available without camera access and works with the screen off.
+Desk Focus requires a compatible device with [Google Play Services for AR](https://developers.google.com/ar/develop/java/enable-arcore). The camera needs an initial clear view of a well-lit, textured surface to place the rectangle. **Timer only** is still available without camera access and works with the screen off.
 
 ## Build and install
 

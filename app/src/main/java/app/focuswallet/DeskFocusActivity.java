@@ -185,8 +185,8 @@ public final class DeskFocusActivity extends Activity {
         boolean openSettings = permissionRequested
                 && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA);
         show("Use the camera to place a rectangle",
-                "Desk Focus uses the rear camera to track the phone’s position. It doesn’t record or send images. "
-                        + "Keep the lens clear and your media volume comfortable.",
+                "Desk Focus uses the rear camera to find the rectangle, then checks for motion while the phone "
+                        + "rests flat. It doesn’t record or send images.",
                 openSettings ? "Open camera permissions" : "Enable camera", () -> {
                     if (openSettings) {
                         startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

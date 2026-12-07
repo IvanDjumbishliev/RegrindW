@@ -1,6 +1,6 @@
 package app.focuswallet;
 
-/** Bridges brief positioning gaps when a phone is set down on its rear camera. */
+/** Keeps a visually confirmed placement while the phone rests flat over its rear camera. */
 final class DeskRest {
     private static final long SET_DOWN_WINDOW = 2500;
     private static final long STILL_TIME = 450;

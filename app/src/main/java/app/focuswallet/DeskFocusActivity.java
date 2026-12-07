@@ -359,7 +359,7 @@ public final class DeskFocusActivity extends Activity {
             return;
         }
         new AlertDialog.Builder(this).setTitle("End Desk Focus?")
-                .setMessage("The movement alert stops, and this unfinished session earns no credits.")
+                .setMessage("The movement alert stops. You’ll keep the credits from any completed minutes.")
                 .setNegativeButton("Keep focusing", null)
                 .setPositiveButton("End session", (dialog, button) -> {
                     store.change((wallet, clock) -> wallet.matchesDeskSession(sessionId) && wallet.cancelFocus());

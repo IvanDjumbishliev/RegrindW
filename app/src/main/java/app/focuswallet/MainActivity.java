@@ -49,6 +49,7 @@ public final class MainActivity extends Activity {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = this::refreshWallet;
+    private final Runnable historyTick = this::refreshHistory;
     private WalletStore store;
     private Page page = Page.WALLET;
     private boolean visible;
@@ -61,6 +62,8 @@ public final class MainActivity extends Activity {
     private Button timerAction;
     private Button focusButton;
     private Button unlockButton;
+    private BaseAdapter historyAdapter;
+    private List<Wallet.Entry> shownHistory;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -84,6 +87,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() {
         visible = false;
         handler.removeCallbacks(tick);
+        handler.removeCallbacks(historyTick);
         super.onPause();
     }
 
@@ -94,6 +98,7 @@ public final class MainActivity extends Activity {
 
     private void render() {
         handler.removeCallbacks(tick);
+        handler.removeCallbacks(historyTick);
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.BACKGROUND);
         applyInsets(root);
@@ -110,6 +115,7 @@ public final class MainActivity extends Activity {
         setContentView(root);
         root.requestApplyInsets();
         if (page == Page.WALLET) refreshWallet();
+        if (page == Page.HISTORY) refreshHistory();
     }
 
     private void applyInsets(View root) {
@@ -271,8 +277,8 @@ public final class MainActivity extends Activity {
             if (wallet.deskSession == null) {
                 timerCaption.setText("FOCUS SESSION");
                 timerValue.setText(remaining);
-                timerDetail.setText("Earn " + credits(Wallet.units(wallet.focus.minutes())) + " when the session ends. "
-                        + "You can put your phone down or turn off the screen.");
+                timerDetail.setText("Earn " + credits(Wallet.FOCUS_UNITS_PER_MINUTE)
+                        + " per completed minute, even with the screen off.");
             } else {
                 timerCaption.setText("DESK FOCUS");
                 if (!DeskFocusAlarmService.active()) {
@@ -302,7 +308,8 @@ public final class MainActivity extends Activity {
         } else {
             timerCaption.setText("READY TO FOCUS");
             timerValue.setText("Your apps are locked");
-            timerDetail.setText("Earn 1 credit per completed focus minute. Unlock minutes cost "
+            timerDetail.setText("Earn " + credits(Wallet.FOCUS_UNITS_PER_MINUTE)
+                    + " per completed focus minute. Unlock minutes cost "
                     + credits(Wallet.units(wallet.rate)) + " each.");
             timerAction.setVisibility(View.GONE);
         }
@@ -313,7 +320,7 @@ public final class MainActivity extends Activity {
         Wallet wallet = store.current();
         if (wallet.focus != null) {
             new AlertDialog.Builder(this).setTitle("End focus early?")
-                    .setMessage("An incomplete session earns no credits.")
+                    .setMessage("You’ll keep the credits from any completed minutes.")
                     .setNegativeButton("Keep focusing", null)
                     .setPositiveButton("End session", (dialog, choice) -> {
                         store.change((current, clock) -> current.cancelFocus());
@@ -504,55 +511,65 @@ public final class MainActivity extends Activity {
         Ui.gap(content, 6);
         content.addView(Ui.text(this, "Your credited sessions, withdrawals and refunds.", 15, Ui.MUTED, false));
         Ui.gap(content, 12);
-        List<Wallet.Entry> entries = store.current().history;
-        if (entries.isEmpty()) {
-            TextView empty = Ui.text(this, "No transactions yet. Complete a focus session to earn your first credits.",
-                    16, Ui.INK, false);
-            Ui.pad(empty, 16, 14, 16, 14);
-            empty.setBackground(Ui.outline(this, Ui.SURFACE, 16));
-            content.addView(empty);
-        } else {
-            ListView list = new ListView(this);
-            content.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-            DateFormat dates = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT);
-            list.setAdapter(new BaseAdapter() {
-                @Override public int getCount() { return entries.size(); }
-                @Override public Wallet.Entry getItem(int position) {
-                    return entries.get(entries.size() - 1 - position);
-                }
-                @Override public long getItemId(int position) { return position; }
+        ListView list = new ListView(this);
+        content.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView empty = Ui.text(this, "No transactions yet. Complete a focus minute to earn your first credits.",
+                16, Ui.INK, false);
+        Ui.pad(empty, 16, 14, 16, 14);
+        empty.setBackground(Ui.outline(this, Ui.SURFACE, 16));
+        content.addView(empty);
+        list.setEmptyView(empty);
 
-                @Override public View getView(int position, View recycled, ViewGroup parent) {
-                    LinearLayout row;
-                    if (recycled instanceof LinearLayout) {
-                        row = (LinearLayout) recycled;
-                    } else {
-                        row = Ui.row(MainActivity.this);
-                        Ui.pad(row, 4, 12, 4, 12);
-                        LinearLayout info = Ui.column(MainActivity.this);
-                        info.addView(Ui.text(MainActivity.this, "", 16, Ui.INK, true));
-                        info.addView(Ui.text(MainActivity.this, "", 13, Ui.MUTED, false));
-                        row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
-                        row.addView(Ui.text(MainActivity.this, "", 15, Ui.LIME, true));
-                    }
-                    Wallet.Entry entry = getItem(position);
-                    String label = switch (entry.kind()) {
-                        case FOCUS -> "Focus completed";
-                        case WITHDRAWAL -> "Apps unlocked";
-                        case REFUND -> "Early re-lock refund";
-                    };
-                    LinearLayout info = (LinearLayout) row.getChildAt(0);
-                    ((TextView) info.getChildAt(0)).setText(label);
-                    ((TextView) info.getChildAt(1)).setText(
-                            minutes(entry.minutes()) + "  ·  " + dates.format(new Date(entry.date())));
-                    TextView amount = (TextView) row.getChildAt(1);
-                    amount.setTextColor(entry.creditUnits() > 0 ? Ui.LIME : Ui.INK);
-                    amount.setText((entry.creditUnits() > 0 ? "+" : "−") + credits(Math.abs(entry.creditUnits())));
-                    return row;
+        shownHistory = store.current().history;
+        DateFormat dates = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT);
+        historyAdapter = new BaseAdapter() {
+            @Override public int getCount() { return shownHistory.size(); }
+            @Override public Wallet.Entry getItem(int position) {
+                return shownHistory.get(shownHistory.size() - 1 - position);
+            }
+            @Override public long getItemId(int position) { return position; }
+
+            @Override public View getView(int position, View recycled, ViewGroup parent) {
+                LinearLayout row;
+                if (recycled instanceof LinearLayout) {
+                    row = (LinearLayout) recycled;
+                } else {
+                    row = Ui.row(MainActivity.this);
+                    Ui.pad(row, 4, 12, 4, 12);
+                    LinearLayout info = Ui.column(MainActivity.this);
+                    info.addView(Ui.text(MainActivity.this, "", 16, Ui.INK, true));
+                    info.addView(Ui.text(MainActivity.this, "", 13, Ui.MUTED, false));
+                    row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+                    row.addView(Ui.text(MainActivity.this, "", 15, Ui.LIME, true));
                 }
-            });
-        }
+                Wallet.Entry entry = getItem(position);
+                String label = switch (entry.kind()) {
+                    case FOCUS -> "Focus credits";
+                    case WITHDRAWAL -> "Apps unlocked";
+                    case REFUND -> "Early re-lock refund";
+                };
+                LinearLayout info = (LinearLayout) row.getChildAt(0);
+                ((TextView) info.getChildAt(0)).setText(label);
+                ((TextView) info.getChildAt(1)).setText(
+                        minutes(entry.minutes()) + "  ·  " + dates.format(new Date(entry.date())));
+                TextView amount = (TextView) row.getChildAt(1);
+                amount.setTextColor(entry.creditUnits() > 0 ? Ui.LIME : Ui.INK);
+                amount.setText((entry.creditUnits() > 0 ? "+" : "−") + credits(Math.abs(entry.creditUnits())));
+                return row;
+            }
+        };
+        list.setAdapter(historyAdapter);
         return content;
+    }
+
+    private void refreshHistory() {
+        if (!visible || page != Page.HISTORY) return;
+        Wallet wallet = store.current();
+        if (!wallet.history.equals(shownHistory)) {
+            shownHistory = wallet.history;
+            historyAdapter.notifyDataSetChanged();
+        }
+        if (wallet.focus != null) handler.postDelayed(historyTick, 1000);
     }
 
     private TextView heading(String label) {

@@ -1,6 +1,6 @@
 # Focus Wallet for Android
 
-Focus Wallet is an independent Android implementation of the screen-time wallet in PlotPilot's Regrind for iPhone. Choose apps to lock, earn credits by finishing a focus session, and spend those credits to open your selected apps for a set time.
+Focus Wallet is an independent Android implementation of the screen-time wallet in PlotPilot's Regrind for iPhone. Choose apps to lock, earn credits during focus sessions, and spend those credits to open your selected apps for a set time.
 
 ## What the iPhone app does
 
@@ -10,7 +10,7 @@ Focus Wallet is an independent Android implementation of the screen-time wallet 
 | --- | --- |
 | Select distracting apps and keep them locked | Search installed apps and enable blocking from Android Accessibility Settings. The blocker brings Focus Wallet's lock screen to the foreground, so the selected app isn't left running under an overlay. |
 | Make changes to the block list | Adding an app is immediate. To remove an app, uncheck it and solve a five-letter word scramble. You can request a new puzzle or cancel to keep the app selected. |
-| Earn credits through focus | Start a 1–60 minute preset. Finish it to earn one credit per minute; ending early earns nothing. The timer continues with the screen off. |
+| Earn credits through focus | Start a 1–60 minute preset. Earn 0.5 credits per completed focus minute and keep what you've earned if you end early. Timer-only sessions continue with the screen off. |
 | Spend credits and re-lock | Unlock all selected apps for the chosen time. The default price is one credit per minute. Configure the exchange rate and daily unlock limit in Wallet settings. |
 | Return unused time | Tap **Lock now** to re-lock all selected apps and refund whole unused minutes at the original rate. |
 | See transactions | The Focus Card shows available credits and the unlock budget. **Activity** records session deposits, withdrawals, and refunds. |
@@ -43,6 +43,6 @@ export ANDROID_HOME="$HOME/Android/Sdk"  # Set this to your SDK path.
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-In **Focus Wallet**, tap **Set up blocking**, read the disclosure, then enable **Focus Wallet app blocking** in Android Settings. Return to the app, select a test app in **Block list**, and open it to see the lock screen. A one-minute focus session earns enough for a one-minute unlock at the default rate.
+In **Focus Wallet**, tap **Set up blocking**, read the disclosure, then enable **Focus Wallet app blocking** in Android Settings. Return to the app, select a test app in **Block list**, and open it to see the lock screen. Two focused minutes earn enough for a one-minute unlock at the default rate.
 
 The APK above is debug-signed. Publication on Google Play would require a release build and the [Accessibility Service declaration and review](https://support.google.com/googleplay/android-developer/answer/10964491).

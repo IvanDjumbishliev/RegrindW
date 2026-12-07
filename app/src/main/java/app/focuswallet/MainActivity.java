@@ -267,14 +267,26 @@ public final class MainActivity extends Activity {
         timerAction.setVisibility(View.VISIBLE);
 
         if (wallet.focus != null) {
-            timerCaption.setText("FOCUS SESSION");
-            timerValue.setText(countdown(wallet.focus, clock));
-            timerDetail.setText("Earn " + credits(wallet.focus.minutes()) + " when the session ends. "
-                    + "You can put your phone down or turn off the screen.");
+            String remaining = countdown(wallet.focusRemaining(clock));
+            if (wallet.deskSession == null) {
+                timerCaption.setText("FOCUS SESSION");
+                timerValue.setText(remaining);
+                timerDetail.setText("Earn " + credits(wallet.focus.minutes()) + " when the session ends. "
+                        + "You can put your phone down or turn off the screen.");
+            } else {
+                timerCaption.setText("DESK FOCUS");
+                if (!DeskFocusAlarmService.active()) {
+                    timerValue.setText("Tracking stopped");
+                    timerDetail.setText("End the session to set up a new rectangle.");
+                } else {
+                    timerValue.setText(wallet.deskSession.paused() ? "Paused · " + remaining : remaining);
+                    timerDetail.setText("Time counts only while your phone is inside the rectangle.");
+                }
+            }
             timerAction.setText("End session");
         } else if (wallet.unlock != null) {
             timerCaption.setText("UNLOCK ACTIVE");
-            timerValue.setText(countdown(wallet.unlock, clock));
+            timerValue.setText(countdown(wallet.unlock.remaining(clock)));
             timerDetail.setText("Your selected apps re-lock when time is up. Lock now to refund whole unused minutes.");
             timerAction.setText("Lock now");
         } else if (!connected) {
@@ -561,8 +573,8 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private static String countdown(Wallet.Timer timer, Wallet.Clock clock) {
-        long seconds = (timer.remaining(clock) + 999) / 1000;
+    private static String countdown(long remaining) {
+        long seconds = (remaining + 999) / 1000;
         return String.format(Locale.getDefault(), "%02d:%02d", seconds / 60, seconds % 60);
     }
 

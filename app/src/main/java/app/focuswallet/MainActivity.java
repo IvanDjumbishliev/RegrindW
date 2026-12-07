@@ -2,6 +2,8 @@ package app.focuswallet;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.graphics.Typeface;
@@ -99,7 +101,8 @@ public final class MainActivity extends Activity {
 
         View content = switch (page) {
             case WALLET -> walletPage();
-            case APPS -> AppPicker.create(this, store, this::showPermission);
+            case APPS -> AppPicker.create(this, store, this::showPermission,
+                    notificationBlockingLabel(), this::showNotificationPermission);
             case HISTORY -> historyPage();
         };
         root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -398,7 +401,8 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Wallet settings").setItems(new String[] {
                 "Exchange rate  ·  " + credits(wallet.rate) + " per unlock minute",
                 "Daily spending limit  ·  " + limit,
-                "App blocking & privacy"
+                "App blocking & privacy",
+                notificationBlockingLabel()
         }, (dialog, selection) -> {
             switch (selection) {
                 case 0 -> choose("Exchange rate", RATES, wallet.rate,
@@ -414,6 +418,7 @@ public final class MainActivity extends Activity {
                             return true;
                         }), "Save");
                 case 2 -> showPermission();
+                case 3 -> showNotificationPermission();
             }
         }).setNegativeButton("Close", null).show();
     }
@@ -447,6 +452,25 @@ public final class MainActivity extends Activity {
                 .setNegativeButton(connected ? "Close" : "Not now", null)
                 .setPositiveButton(connected ? "Open Settings" : "Agree & open Settings",
                         (dialog, choice) -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                .show();
+    }
+
+    private String notificationBlockingLabel() {
+        return getString(hasNotificationAccess()
+                ? R.string.manage_notification_blocking : R.string.block_notifications);
+    }
+
+    private boolean hasNotificationAccess() {
+        return Build.VERSION.SDK_INT >= 27 && getSystemService(NotificationManager.class)
+                .isNotificationListenerAccessGranted(new ComponentName(this, NotificationBlockerService.class));
+    }
+
+    private void showNotificationPermission() {
+        new AlertDialog.Builder(this).setTitle(R.string.block_notifications)
+                .setMessage(R.string.notification_blocking_disclosure)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(hasNotificationAccess() ? "Open Settings" : "Agree & open Settings",
+                        (dialog, choice) -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)))
                 .show();
     }
 

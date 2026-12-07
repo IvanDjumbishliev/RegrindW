@@ -16,7 +16,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Owns the wallet snapshot. The activity and blocker access it on the main thread. */
+/** Owns the wallet snapshot. The activity and services access it on the main thread. */
 final class WalletStore {
     private static final String STATE = "wallet";
     private static final String BLOCKED = "blocked_apps";
@@ -49,6 +49,10 @@ final class WalletStore {
 
     Wallet.Clock clock() {
         return new Wallet.Clock(SystemClock.elapsedRealtime(), System.currentTimeMillis(), boot);
+    }
+
+    long unlockRemaining() {
+        return wallet.unlock == null ? 0 : wallet.unlock.remaining(clock());
     }
 
     Wallet current() {

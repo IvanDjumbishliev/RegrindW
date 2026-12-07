@@ -18,6 +18,8 @@ Unlock time counts down continuously, even with no selected app open. Timers use
 
 Android blocking is voluntary and works at the app level in ordinary foreground use. It depends on Android delivering window events to the [Accessibility Service](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService). Users can disable the service or uninstall the app. Website and category blocking, motion checks, biometric withdrawals, coupons, social features, and widgets are outside this first version. The app has no account, analytics, or network permission; the wallet and selected package names stay on the device.
 
+To also dismiss notifications from locked apps, open **Block list → Block notifications** and allow **Focus Wallet** in Android's Notification access settings. Android delivers notifications before Focus Wallet can dismiss them, so an alert may briefly appear or sound, and Android may keep protected notifications. New notifications can come through during an unlock; any still visible when the apps re-lock are dismissed. Previously dismissed notifications aren't restored. Focus Wallet uses the package name and notification key for filtering and doesn't read message contents or log notifications.
+
 ## Build and install
 
 Requires Android 8.0 or later on the device, JDK 17 or newer, and Android SDK Platform 36 with Build Tools 36.0.0. Open the repository in Android Studio or use the Gradle wrapper:

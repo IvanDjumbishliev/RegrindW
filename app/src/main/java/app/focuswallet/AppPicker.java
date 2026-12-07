@@ -22,7 +22,8 @@ import java.util.Locale;
 import java.util.Set;
 
 final class AppPicker {
-    static View create(Context context, WalletStore store, Runnable setup) {
+    static View create(Context context, WalletStore store, Runnable setup,
+                       String notificationLabel, Runnable notificationSetup) {
         List<LaunchableApps.App> apps = LaunchableApps.list(context);
         LinearLayout content = Ui.column(context);
         Ui.pad(content, 20, 8, 20, 12);
@@ -36,6 +37,8 @@ final class AppPicker {
             Ui.gap(content, 12);
             content.addView(Ui.button(context, "Set up app blocking", true, setup));
         }
+        Ui.gap(content, 8);
+        content.addView(Ui.button(context, notificationLabel, false, notificationSetup));
         Ui.gap(content, 12);
         TextView count = Ui.eyebrow(context, "", Ui.LIME);
         content.addView(count);

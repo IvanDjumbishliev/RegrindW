@@ -18,9 +18,9 @@ final class DeskSizeDialog {
         form.addView(Ui.text(context, context.getString(R.string.desk_zone_dimensions_help),
                 15, Ui.MUTED, false));
 
-        SeekBar width = addDimension(form, R.string.desk_zone_width, size.widthCm(), 16, 80);
-        SeekBar depth = addDimension(form, R.string.desk_zone_depth, size.depthCm(), 20, 100);
-        SeekBar height = addDimension(form, R.string.desk_zone_height, size.heightCm(), 12, 60);
+        SeekBar width = addDimension(form, R.string.desk_zone_width, size.widthCm(), 8, 80);
+        SeekBar depth = addDimension(form, R.string.desk_zone_depth, size.depthCm(), 12, 100);
+        SeekBar height = addDimension(form, R.string.desk_zone_height, size.heightCm(), 5, 60);
         AlertDialog dialog = new AlertDialog.Builder(context)
                 .setTitle(R.string.desk_zone_resize)
                 .setView(scroll)

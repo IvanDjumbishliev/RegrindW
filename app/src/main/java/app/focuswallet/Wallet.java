@@ -30,8 +30,15 @@ final class Wallet {
         }
     }
 
+    record DeskSession(long id, long pausedAt) {
+        boolean paused() {
+            return pausedAt >= 0;
+        }
+    }
+
     final List<Entry> history;
     Timer focus;
+    DeskSession deskSession;
     Timer unlock;
     int rate = 1;
     int dailyLimit;
@@ -43,6 +50,7 @@ final class Wallet {
     Wallet(Wallet source) {
         history = new ArrayList<>(source.history);
         focus = source.focus;
+        deskSession = source.deskSession;
         unlock = source.unlock;
         rate = source.rate;
         dailyLimit = source.dailyLimit;
@@ -74,14 +82,26 @@ final class Wallet {
                 Math.max(0, dailyLimit - spentToday(clock)));
     }
 
+    long focusRemaining(Clock clock) {
+        if (focus == null || focus.boot() != clock.boot()) return 0;
+        long elapsed = deskSession != null && deskSession.paused() ? deskSession.pausedAt() : clock.elapsed();
+        return Math.max(0, focus.deadline() - elapsed);
+    }
+
+    private boolean focusNeedsSettlement(Clock clock) {
+        return focus != null && (focus.boot() != clock.boot()
+                || (deskSession == null && focus.remaining(clock) == 0));
+    }
+
+    boolean needsSettlement(Clock clock) {
+        return focusNeedsSettlement(clock) || (unlock != null && unlock.remaining(clock) == 0);
+    }
+
     boolean settle(Clock clock) {
         boolean changed = false;
-        if (focus != null && focus.remaining(clock) == 0) {
-            if (focus.boot() == clock.boot()) {
-                long completedAt = clock.wall() - (clock.elapsed() - focus.deadline());
-                history.add(new Entry(Kind.FOCUS, focus.minutes(), focus.minutes(), completedAt, ""));
-            }
-            focus = null;
+        if (focusNeedsSettlement(clock)) {
+            if (focus.boot() == clock.boot()) completeFocus(clock);
+            else cancelFocus();
             changed = true;
         }
         if (unlock != null && unlock.remaining(clock) == 0) {
@@ -97,9 +117,50 @@ final class Wallet {
         return true;
     }
 
+    boolean startDeskFocus(int minutes, Clock clock) {
+        if (!startFocus(minutes, clock)) return false;
+        deskSession = new DeskSession(clock.elapsed() + 1, -1);
+        return true;
+    }
+
+    boolean matchesDeskSession(long id) {
+        return deskSession != null && deskSession.id() == id;
+    }
+
+    boolean pauseDeskFocus(long id, long lastInside, Clock clock) {
+        if (!matchesDeskSession(id) || deskSession.paused()) return false;
+        long start = focus.deadline() - focus.minutes() * MINUTE;
+        long pausedAt = Math.max(start, Math.min(lastInside, clock.elapsed()));
+        deskSession = new DeskSession(id, pausedAt);
+        return true;
+    }
+
+    boolean resumeDeskFocus(long id, Clock clock) {
+        if (!matchesDeskSession(id) || !deskSession.paused()) return false;
+        long remaining = focusRemaining(clock);
+        focus = new Timer(clock.elapsed() + remaining, focus.boot(), focus.minutes(), focus.rate(),
+                focus.spendingDay());
+        deskSession = new DeskSession(id, -1);
+        return true;
+    }
+
+    boolean completeDeskFocus(long id, long verifiedInsideAt, Clock clock) {
+        if (!matchesDeskSession(id) || deskSession.paused() || focus.boot() != clock.boot()
+                || verifiedInsideAt < focus.deadline() || focus.remaining(clock) != 0) return false;
+        completeFocus(clock);
+        return true;
+    }
+
+    private void completeFocus(Clock clock) {
+        long completedAt = clock.wall() - (clock.elapsed() - focus.deadline());
+        history.add(new Entry(Kind.FOCUS, focus.minutes(), focus.minutes(), completedAt, ""));
+        cancelFocus();
+    }
+
     boolean cancelFocus() {
         if (focus == null) return false;
         focus = null;
+        deskSession = null;
         return true;
     }
 

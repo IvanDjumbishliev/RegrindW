@@ -57,8 +57,7 @@ final class WalletStore {
 
     Wallet current() {
         Wallet.Clock clock = clock();
-        if ((wallet.focus != null && wallet.focus.remaining(clock) == 0)
-                || (wallet.unlock != null && wallet.unlock.remaining(clock) == 0)) {
+        if (wallet.needsSettlement(clock)) {
             Wallet updated = new Wallet(wallet);
             updated.settle(clock);
             if (save(updated)) return wallet;
@@ -125,6 +124,10 @@ final class WalletStore {
     private static JSONObject encode(Wallet wallet) throws JSONException {
         JSONObject data = new JSONObject().put("rate", wallet.rate).put("dailyLimit", wallet.dailyLimit);
         data.put("focus", encodeTimer(wallet.focus));
+        if (wallet.deskSession != null) {
+            data.put("deskSession", new JSONObject().put("id", wallet.deskSession.id())
+                    .put("pausedAt", wallet.deskSession.pausedAt()));
+        }
         data.put("unlock", encodeTimer(wallet.unlock));
         JSONArray history = new JSONArray();
         for (Wallet.Entry entry : wallet.history) {
@@ -146,6 +149,10 @@ final class WalletStore {
         wallet.rate = data.optInt("rate", 1);
         wallet.dailyLimit = data.optInt("dailyLimit");
         wallet.focus = decodeTimer(data.optJSONObject("focus"));
+        JSONObject desk = data.optJSONObject("deskSession");
+        if (wallet.focus != null && desk != null) {
+            wallet.deskSession = new Wallet.DeskSession(desk.getLong("id"), desk.getLong("pausedAt"));
+        }
         wallet.unlock = decodeTimer(data.optJSONObject("unlock"));
         JSONArray history = data.optJSONArray("history");
         if (history != null) {

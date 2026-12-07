@@ -8,28 +8,17 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
-import android.content.res.Configuration;
-import android.graphics.Insets;
-import android.graphics.PixelFormat;
-import android.graphics.Rect;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
-import android.view.Gravity;
-import android.view.WindowInsets;
-import android.view.WindowManager;
-import android.view.WindowMetrics;
 import android.view.accessibility.AccessibilityEvent;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
 
 public final class AppBlockerService extends AccessibilityService {
     private static boolean connected;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::refreshBlock;
+    private final Runnable checkRedirect = this::goHomeIfStillLocked;
     private final SharedPreferences.OnSharedPreferenceChangeListener preferenceListener =
             (preferences, key) -> schedule(0);
     private final BroadcastReceiver screen = new BroadcastReceiver() {
@@ -39,12 +28,10 @@ public final class AppBlockerService extends AccessibilityService {
     };
 
     private WalletStore store;
-    private WindowManager windows;
     private PowerManager power;
     private KeyguardManager keyguard;
     private String foreground;
-    private String shownPackage;
-    private ScrollView overlay;
+    private String redirectTarget;
     private boolean registered;
 
     static boolean isConnected() {
@@ -54,7 +41,6 @@ public final class AppBlockerService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         if (registered) return;
         store = WalletStore.get(this);
-        windows = getSystemService(WindowManager.class);
         power = getSystemService(PowerManager.class);
         keyguard = getSystemService(KeyguardManager.class);
         store.addListener(preferenceListener);
@@ -75,8 +61,9 @@ public final class AppBlockerService extends AccessibilityService {
         String packageName = event.getPackageName().toString();
         String windowClass = event.getClassName() == null ? "" : event.getClassName().toString();
         if (getPackageName().equals(packageName) && !MainActivity.class.getName().equals(windowClass)
-                && !DeskFocusActivity.class.getName().equals(windowClass)) {
-            // Accessibility events from the block screen itself are not app switches.
+                && !DeskFocusActivity.class.getName().equals(windowClass)
+                && !BlockScreenActivity.class.getName().equals(windowClass)) {
+            // Events from our dialogs and views do not signal app switches.
             return;
         }
         if (foreground != null && store.blocked().contains(foreground) && isKeyboard(packageName)) {
@@ -98,115 +85,51 @@ public final class AppBlockerService extends AccessibilityService {
         handler.postDelayed(refresh, delay);
     }
 
+    private boolean isBlockingTarget() {
+        return registered && power.isInteractive() && !keyguard.isKeyguardLocked() && foreground != null
+                && store.blocked().contains(foreground)
+                && !LaunchableApps.protectedPackages(this).contains(foreground);
+    }
+
     private void refreshBlock() {
         handler.removeCallbacks(refresh);
-        if (!registered || !power.isInteractive() || keyguard.isKeyguardLocked() || foreground == null
-                || !store.blocked().contains(foreground)
-                || LaunchableApps.protectedPackages(this).contains(foreground)) {
-            hideBlock();
+        if (!isBlockingTarget()) {
+            clearRedirect();
             return;
         }
-
-        Wallet.Timer unlock = store.current().unlock;
-        if (unlock != null) {
-            long remaining = unlock.remaining(store.clock());
-            if (remaining > 0) {
-                hideBlock();
-                schedule(remaining);
-                return;
-            }
+        long remaining = store.unlockRemaining();
+        if (remaining > 0) {
+            clearRedirect();
+            schedule(remaining);
+            return;
         }
-        if (!foreground.equals(shownPackage)) {
-            hideBlock();
-            showBlock(foreground);
+        if (foreground.equals(redirectTarget)) return;
+        clearRedirect();
+        redirectTarget = foreground;
+        try {
+            startActivity(BlockScreenActivity.show(this, foreground));
+            handler.postDelayed(checkRedirect, 800);
+        } catch (SecurityException ignored) {
+            goHomeIfStillLocked();
         }
     }
 
-    private void showBlock(String appPackage) {
-        String label = appPackage;
-        try {
-            label = getPackageManager().getApplicationInfo(appPackage, 0)
-                    .loadLabel(getPackageManager()).toString();
-        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
-            // The package may have been removed just after the window event.
+    private void goHomeIfStillLocked() {
+        // Android may silently deny a foreground launch. Leave the blocked app in that case.
+        if (redirectTarget != null && redirectTarget.equals(foreground)
+                && isBlockingTarget() && store.unlockRemaining() == 0) {
+            performGlobalAction(GLOBAL_ACTION_HOME);
         }
-
-        ScrollView cover = new ScrollView(this);
-        cover.setFillViewport(true);
-        cover.setBackgroundColor(Ui.BACKGROUND);
-        LinearLayout panel = Ui.column(this);
-        panel.setGravity(Gravity.CENTER);
-        Ui.pad(panel, 24, 24, 24, 24);
-        cover.addView(panel);
-
-        TextView mark = Ui.eyebrow(this, "FOCUS WALLET  /  APP LOCKED", Ui.LIME);
-        mark.setGravity(Gravity.CENTER);
-        panel.addView(mark);
-        Ui.gap(panel, 14);
-        TextView title = Ui.text(this, label + " is locked", 32, Ui.INK, true);
-        title.setGravity(Gravity.CENTER);
-        panel.addView(title);
-        Ui.gap(panel, 10);
-        TextView message = Ui.text(this, "Earn credits by focusing, then spend them to open your locked apps.",
-                16, Ui.MUTED, false);
-        message.setGravity(Gravity.CENTER);
-        panel.addView(message);
-        Ui.gap(panel, 24);
-        panel.addView(Ui.button(this, "Open Focus Wallet", true, () -> {
-            Intent openWallet = DeskFocusAlarmService.active() ? DeskFocusActivity.resumeIntent(this)
-                    : new Intent(this, MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            startActivity(openWallet);
-        }));
-        Ui.gap(panel, 8);
-        panel.addView(Ui.button(this, "Go to Home screen", false, () ->
-                performGlobalAction(GLOBAL_ACTION_HOME)));
-
-        WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
-                PixelFormat.OPAQUE);
-        layout.setTitle("Focus Wallet app lock");
-        if (Build.VERSION.SDK_INT >= 30) {
-            // This window sits above the system bars, so reserve their space explicitly.
-            WindowMetrics metrics = windows.getCurrentWindowMetrics();
-            Rect bounds = metrics.getBounds();
-            Insets reserved = metrics.getWindowInsets().getInsetsIgnoringVisibility(
-                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            layout.setFitInsetsTypes(0);
-            layout.gravity = Gravity.TOP | Gravity.LEFT;
-            layout.x = reserved.left;
-            layout.y = reserved.top;
-            layout.width = bounds.width() - reserved.left - reserved.right;
-            layout.height = bounds.height() - reserved.top - reserved.bottom;
-        }
-        if (Build.VERSION.SDK_INT >= 28) cover.setAccessibilityPaneTitle("App locked by Focus Wallet");
-        try {
-            windows.addView(cover, layout);
-            overlay = cover;
-            shownPackage = appPackage;
-        } catch (WindowManager.BadTokenException ignored) {
-            // Android can withdraw the window token while disconnecting the service.
-        }
+        clearRedirect();
     }
 
-    private void hideBlock() {
-        if (overlay != null) {
-            windows.removeViewImmediate(overlay);
-            overlay = null;
-        }
-        shownPackage = null;
+    private void clearRedirect() {
+        handler.removeCallbacks(checkRedirect);
+        redirectTarget = null;
     }
 
     @Override public void onInterrupt() {
         // No spoken or haptic feedback to interrupt.
-    }
-
-    @Override public void onConfigurationChanged(Configuration configuration) {
-        super.onConfigurationChanged(configuration);
-        hideBlock();
-        refreshBlock();
     }
 
     @Override public boolean onUnbind(Intent intent) {
@@ -221,7 +144,7 @@ public final class AppBlockerService extends AccessibilityService {
 
     private void disconnect() {
         handler.removeCallbacks(refresh);
-        hideBlock();
+        clearRedirect();
         foreground = null;
         if (registered) {
             unregisterReceiver(screen);

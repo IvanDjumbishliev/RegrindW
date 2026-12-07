@@ -280,7 +280,7 @@ public final class MainActivity extends Activity {
         } else if (!connected) {
             timerCaption.setText("SETUP");
             timerValue.setText("Enable app blocking");
-            timerDetail.setText("Allow Focus Wallet to detect the foreground app and show a lock screen.");
+            timerDetail.setText("Allow Focus Wallet to detect the foreground app and take you to the lock screen.");
             timerAction.setText("Set up blocking");
         } else if (!hasApps) {
             timerCaption.setText("SETUP");
@@ -457,7 +457,7 @@ public final class MainActivity extends Activity {
         boolean connected = AppBlockerService.isConnected();
         new AlertDialog.Builder(this).setTitle("App blocking & privacy")
                 .setMessage("Focus Wallet uses Android’s Accessibility Service to detect which app is in "
-                        + "the foreground and show a lock screen over apps you selected. It does not read "
+                        + "the foreground and take you to the lock screen when an app you selected is locked. It does not read "
                         + "screen content or keep app usage logs. Your block list and wallet stay on this "
                         + "device. App blocking is optional and you can turn it off in Android Settings.")
                 .setNegativeButton(connected ? "Close" : "Not now", null)

@@ -32,6 +32,11 @@
         android:theme="@style/AppTheme">
         <meta-data android:name="com.google.ar.core" android:value="optional" />
         <activity
+            android:name=".BlockScreenActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:noHistory="true" />
+        <activity
             android:name=".DeskFocusActivity"
             android:exported="false"
             android:screenOrientation="portrait" />

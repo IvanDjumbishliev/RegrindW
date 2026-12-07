@@ -14,6 +14,8 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.accessibility.AccessibilityEvent;
 
+import java.util.Collections;
+
 public final class AppBlockerService extends AccessibilityService {
     private static boolean connected;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -106,6 +108,7 @@ public final class AppBlockerService extends AccessibilityService {
         if (foreground.equals(redirectTarget)) return;
         clearRedirect();
         redirectTarget = foreground;
+        LockedMedia.pause(this, Collections.singleton(foreground));
         try {
             startActivity(BlockScreenActivity.show(this, foreground));
             handler.postDelayed(checkRedirect, 800);

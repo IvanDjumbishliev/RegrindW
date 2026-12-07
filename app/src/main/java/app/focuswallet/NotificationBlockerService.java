@@ -16,7 +16,7 @@ import java.util.Set;
 
 public final class NotificationBlockerService extends NotificationListenerService {
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable refresh = this::refreshNotifications;
+    private final Runnable refresh = this::refreshLockedApps;
     private final SharedPreferences.OnSharedPreferenceChangeListener walletChanged =
             (preferences, key) -> {
                 // Run after WalletStore publishes the committed snapshot.
@@ -25,7 +25,7 @@ public final class NotificationBlockerService extends NotificationListenerServic
             };
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            refreshNotifications();
+            refreshLockedApps();
         }
     };
 
@@ -37,7 +37,7 @@ public final class NotificationBlockerService extends NotificationListenerServic
             store.addListener(walletChanged);
             registerReceiver(screen, new IntentFilter(Intent.ACTION_SCREEN_ON));
         }
-        refreshNotifications();
+        refreshLockedApps();
     }
 
     @Override public void onNotificationPosted(StatusBarNotification notification) {
@@ -48,7 +48,7 @@ public final class NotificationBlockerService extends NotificationListenerServic
         }
     }
 
-    private void refreshNotifications() {
+    private void refreshLockedApps() {
         handler.removeCallbacks(refresh);
         if (store == null || store.blocked().isEmpty()) return;
 
@@ -58,6 +58,12 @@ public final class NotificationBlockerService extends NotificationListenerServic
             return;
         }
 
+        Set<String> selected = store.blocked();
+        LockedMedia.pause(this, selected);
+        dismissActiveNotifications(selected);
+    }
+
+    private void dismissActiveNotifications(Set<String> selected) {
         StatusBarNotification[] active;
         try {
             active = getActiveNotifications();
@@ -66,7 +72,6 @@ public final class NotificationBlockerService extends NotificationListenerServic
             return;
         }
         if (active == null || active.length == 0) return;
-        Set<String> selected = store.blocked();
         Set<String> protectedPackages = LaunchableApps.protectedPackages(this);
         List<String> toDismiss = new ArrayList<>();
         for (StatusBarNotification notification : active) {

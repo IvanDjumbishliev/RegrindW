@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="focus_background">#08090C</color>
+    <color name="focus_surface">#15171D</color>
+    <color name="focus_blue">#0055FF</color>
+    <color name="focus_ic_launcher_background">#08090C</color>
+</resources>

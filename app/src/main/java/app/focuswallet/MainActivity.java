@@ -204,6 +204,9 @@ public final class MainActivity extends Activity {
         Ui.gap(actions, 8);
         actions.addView(unlockButton, new LinearLayout.LayoutParams(0, -2, 1));
         content.addView(actions);
+        Ui.gap(content, 12);
+        content.addView(Ui.button(this, getString(R.string.open_focus_zone), false,
+                () -> app.focuszone.FocusZone.open(this)));
         Ui.gap(content, 14);
 
         LinearLayout panel = Ui.column(this);

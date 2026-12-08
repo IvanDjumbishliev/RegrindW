@@ -1,25 +1,42 @@
 plugins {
-    id 'com.android.application' version '9.1.1'
+    id 'com.android.application'
+    id 'com.google.devtools.ksp'
+    id 'com.google.dagger.hilt.android'
 }
 
 android {
     namespace 'app.focuswallet'
-    compileSdk 36
+    compileSdk {
+        version = release(37)
+    }
 
     defaultConfig {
         applicationId 'app.focuswallet'
-        minSdk 26
-        targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        minSdk 28
+        targetSdk 37
+        versionCode 2
+        versionName '1.1'
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    packaging {
+        resources.excludes += '/META-INF/{AL2.0,LGPL2.1}'
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
 
 dependencies {
+    implementation project(':focuszone')
     implementation 'com.google.ar:core:1.57.0'
+    implementation 'com.google.dagger:hilt-android:2.61'
+    ksp 'com.google.dagger:hilt-compiler:2.61'
 }

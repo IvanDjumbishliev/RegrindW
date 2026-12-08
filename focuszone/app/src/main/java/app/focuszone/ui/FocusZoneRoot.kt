@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -64,6 +65,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 
 @Composable
 fun FocusZoneRoot(
+    onOpenWallet: () -> Unit,
     viewModel: FocusViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -114,7 +116,13 @@ fun FocusZoneRoot(
             ) { when (phase) {
                 null,
                 is SessionPhase.Idle,
-                -> MainShell(viewModel, settings, showResultStatistics) { showResultStatistics = false }
+                -> MainShell(
+                    viewModel,
+                    settings,
+                    showResultStatistics,
+                    onOpenWallet = onOpenWallet,
+                    onStatisticsShown = { showResultStatistics = false },
+                )
 
                 is SessionPhase.Configuring -> SetupScreen(viewModel, session!!, settings)
 
@@ -156,6 +164,7 @@ private fun MainShell(
     viewModel: FocusViewModel,
     settings: app.focuszone.core.FocusSettings,
     showStatistics: Boolean,
+    onOpenWallet: () -> Unit,
     onStatisticsShown: () -> Unit,
 ) {
     val navController = rememberNavController()
@@ -217,6 +226,12 @@ private fun MainShell(
                             ),
                         )
                     }
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = onOpenWallet,
+                        icon = { Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null) },
+                        label = { Text("Wallet") },
+                    )
                 }
             }
         },

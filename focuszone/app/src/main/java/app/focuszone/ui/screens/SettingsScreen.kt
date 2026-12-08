@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
-import app.focuszone.BuildConfig
 import app.focuszone.core.FocusMode
 import app.focuszone.core.FocusSettings
 import app.focuszone.core.ThemeMode
@@ -440,7 +439,7 @@ fun SettingsScreen(
 
         item {
             Text(
-                text = "Focus Zone ${BuildConfig.VERSION_NAME} · local-first focus timer",
+                text = "Focus Zone · local-first focus timer",
                 color = FocusTextFaint,
                 fontSize = 10.sp,
                 modifier = Modifier.fillMaxWidth(),

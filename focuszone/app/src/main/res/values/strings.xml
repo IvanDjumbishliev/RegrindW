@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Focus Zone</string>
     <string name="accessibility_service_label">Focus Zone app guard</string>
     <string name="social_guard_label">Focus Zone social guard</string>
     <string name="social_guard_description">Optional. Identifies TikTok Inbox, chats and video screens, and the Instagram Reels viewer, using Android window and control identifiers. Focus Zone does not read or store message text, account details or keystrokes.</string>

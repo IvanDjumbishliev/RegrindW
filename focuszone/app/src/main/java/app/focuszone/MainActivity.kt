@@ -1,6 +1,7 @@
 package app.focuszone
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -23,8 +24,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestNotificationPermission()
         setContent {
-            FocusZoneRoot()
+            FocusZoneRoot(onOpenWallet = ::openWallet)
         }
+    }
+
+    private fun openWallet() {
+        packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            startActivity(intent)
+        }
+        finish()
     }
 
     private fun requestNotificationPermission() {

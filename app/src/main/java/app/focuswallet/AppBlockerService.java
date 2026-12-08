@@ -64,7 +64,8 @@ public final class AppBlockerService extends AccessibilityService {
         String windowClass = event.getClassName() == null ? "" : event.getClassName().toString();
         if (getPackageName().equals(packageName) && !MainActivity.class.getName().equals(windowClass)
                 && !DeskFocusActivity.class.getName().equals(windowClass)
-                && !BlockScreenActivity.class.getName().equals(windowClass)) {
+                && !BlockScreenActivity.class.getName().equals(windowClass)
+                && !windowClass.startsWith("app.focuszone.")) {
             // Events from our dialogs and views do not signal app switches.
             return;
         }

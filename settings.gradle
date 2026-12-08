@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = 'RegrindW'
 include ':app'
+include ':focuszone'
+project(':focuszone').projectDir = file('focuszone/app')

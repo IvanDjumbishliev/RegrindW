@@ -1,7 +1,7 @@
-package app.focuszone
+package app.focuswallet
 
 import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
 
 @HiltAndroidApp
-class FocusZoneApp : Application()
+class FocusApp : Application()

@@ -3,7 +3,7 @@
     <string name="app_name">Focus Zone</string>
     <string name="accessibility_service_label">Focus Zone app guard</string>
     <string name="social_guard_label">Focus Zone social guard</string>
-    <string name="social_guard_description">Optional. Identifies TikTok Inbox, chats and video screens using Android window and control identifiers. Focus Zone does not read or store message text, account details or keystrokes.</string>
+    <string name="social_guard_description">Optional. Identifies TikTok Inbox, chats and video screens, and the Instagram Reels viewer, using Android window and control identifiers. Focus Zone does not read or store message text, account details or keystrokes.</string>
     <string name="accessibility_service_description">Optional. Focus Zone watches only the name of the app that comes to the foreground while a focus session is running. It never reads messages, passwords, screen contents, or keystrokes. If you enable it, Focus Zone can show a reminder or return you home when a selected distracting app opens during a session. All other apps and system settings remain accessible.</string>
     <string name="notification_channel_session">Focus session</string>
     <string name="notification_channel_alerts">Focus alerts</string>

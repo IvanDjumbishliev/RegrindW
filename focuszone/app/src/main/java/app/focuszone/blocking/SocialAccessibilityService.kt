@@ -9,6 +9,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 import app.focuszone.domain.repository.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -28,13 +29,24 @@ class SocialAccessibilityService : AccessibilityService() {
     }
     private var window: Window? = null
     private var lastBlockMs: Long? = null
+    private var reelBackPending = false
+    private val finishClosingReels = Runnable {
+        reelBackPending = false
+        if (canInspect() && settingsRepository.settings.value.blockInstagramReels) {
+            val root = rootInActiveWindow
+            if (root?.packageName?.toString() == InstagramReelsPolicy.PACKAGE && isReelsViewer(root)) {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+        }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val observedPackage = event?.packageName?.toString() ?: return
-        if (observedPackage !in TikTokChatPolicy.packages ||
-            !settingsRepository.settings.value.tiktokChatOnly
-        ) return
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        val settings = settingsRepository.settings.value
+        val monitorTikTok = observedPackage in TikTokChatPolicy.packages && settings.tiktokChatOnly
+        val monitorInstagram = observedPackage == InstagramReelsPolicy.PACKAGE && settings.blockInstagramReels
+        if (!monitorTikTok && !monitorInstagram) return
+        if (monitorTikTok && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val name = event.className?.toString().orEmpty()
             if (name.startsWith("com.ss.android.") && name.endsWith("Activity")) {
                 window = Window(observedPackage, event.windowId, name)
@@ -44,15 +56,22 @@ class SocialAccessibilityService : AccessibilityService() {
         if (!inspectionPending) inspectionPending = handler.postDelayed(inspect, 180L)
     }
 
-    private fun inspectForeground() {
-        if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false ||
-            getSystemService(PowerManager::class.java)?.isInteractive != true
-        ) return
-        if (!settingsRepository.settings.value.tiktokChatOnly) return
+    private fun canInspect(): Boolean =
+        getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false &&
+            getSystemService(PowerManager::class.java)?.isInteractive == true
 
+    private fun inspectForeground() {
+        if (!canInspect()) return
         val root = rootInActiveWindow ?: return
         val observedPackage = root.packageName?.toString() ?: return
-        if (observedPackage !in TikTokChatPolicy.packages) return
+        val settings = settingsRepository.settings.value
+        when {
+            observedPackage == InstagramReelsPolicy.PACKAGE && settings.blockInstagramReels -> closeReels(root)
+            observedPackage in TikTokChatPolicy.packages && settings.tiktokChatOnly -> guardTikTok(root, observedPackage)
+        }
+    }
+
+    private fun guardTikTok(root: AccessibilityNodeInfo, observedPackage: String) {
         val activity = window?.takeIf { it.packageName == observedPackage && it.id == root.windowId }?.activity
         val visibleIds = (TikTokChatPolicy.inboxIds + TikTokChatPolicy.videoIds).filterTo(mutableSetOf()) {
             root.hasVisibleId(observedPackage, it)
@@ -73,12 +92,31 @@ class SocialAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun closeReels(root: AccessibilityNodeInfo) {
+        if (reelBackPending || !isReelsViewer(root)) return
+        Toast.makeText(this, "Instagram Reels blocked", Toast.LENGTH_SHORT).show()
+        if (performGlobalAction(GLOBAL_ACTION_BACK)) {
+            reelBackPending = handler.postDelayed(finishClosingReels, 600L)
+        } else {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        }
+    }
+
+    private fun isReelsViewer(root: AccessibilityNodeInfo): Boolean =
+        InstagramReelsPolicy.blocks(
+            InstagramReelsPolicy.viewerIds.filterTo(mutableSetOf()) {
+                root.hasVisibleId(InstagramReelsPolicy.PACKAGE, it)
+            },
+        )
+
     private fun AccessibilityNodeInfo.hasVisibleId(packageName: String, id: String): Boolean =
         findAccessibilityNodeInfosByViewId("$packageName:id/$id").any { it.isVisibleToUser }
 
     override fun onInterrupt() {
         handler.removeCallbacks(inspect)
         inspectionPending = false
+        handler.removeCallbacks(finishClosingReels)
+        reelBackPending = false
     }
 
     override fun onDestroy() {

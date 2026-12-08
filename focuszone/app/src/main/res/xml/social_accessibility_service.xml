@@ -6,5 +6,5 @@
     android:canRetrieveWindowContent="true"
     android:description="@string/social_guard_description"
     android:notificationTimeout="80"
-    android:packageNames="com.zhiliaoapp.musically,com.ss.android.ugc.trill"
+    android:packageNames="com.zhiliaoapp.musically,com.ss.android.ugc.trill,com.instagram.android"
     android:settingsActivity="app.focuszone.MainActivity" />

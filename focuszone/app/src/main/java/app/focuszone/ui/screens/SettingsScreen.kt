@@ -330,6 +330,14 @@ fun SettingsScreen(
                             viewModel.updateSettings { it.copy(tiktokChatOnly = enabled) }
                         },
                     )
+                    ToggleRow(
+                        title = "Block Instagram Reels",
+                        subtitle = "Close the Reels viewer. Keep messages, profiles, and the main feed.",
+                        checked = settings.blockInstagramReels,
+                        onCheckedChange = { enabled ->
+                            viewModel.updateSettings { it.copy(blockInstagramReels = enabled) }
+                        },
+                    )
                 }
             }
         }

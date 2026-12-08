@@ -46,6 +46,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val theme = stringPreferencesKey("theme_mode")
         val selectedPackages = stringSetPreferencesKey("selected_packages")
         val tiktokChatOnly = booleanPreferencesKey("tiktok_chat_only")
+        val blockInstagramReels = booleanPreferencesKey("block_instagram_reels")
     }
 
     private val dataStore = context.focusSettingsDataStore
@@ -69,6 +70,7 @@ class SettingsRepositoryImpl @Inject constructor(
                 themeMode = ThemeMode.fromStored(preferences[Keys.theme]),
                 selectedPackages = preferences[Keys.selectedPackages] ?: emptySet(),
                 tiktokChatOnly = preferences[Keys.tiktokChatOnly] ?: false,
+                blockInstagramReels = preferences[Keys.blockInstagramReels] ?: false,
             )
         }
         .stateIn(
@@ -93,6 +95,7 @@ class SettingsRepositoryImpl @Inject constructor(
                 themeMode = ThemeMode.fromStored(preferences[Keys.theme]),
                 selectedPackages = preferences[Keys.selectedPackages] ?: emptySet(),
                 tiktokChatOnly = preferences[Keys.tiktokChatOnly] ?: false,
+                blockInstagramReels = preferences[Keys.blockInstagramReels] ?: false,
             )
             val next = transform(current)
             preferences[Keys.duration] = next.defaultDurationMinutes.coerceIn(1, 120)
@@ -108,6 +111,7 @@ class SettingsRepositoryImpl @Inject constructor(
             preferences[Keys.theme] = next.themeMode.name
             preferences[Keys.selectedPackages] = next.selectedPackages
             preferences[Keys.tiktokChatOnly] = next.tiktokChatOnly
+            preferences[Keys.blockInstagramReels] = next.blockInstagramReels
         }
     }
 }

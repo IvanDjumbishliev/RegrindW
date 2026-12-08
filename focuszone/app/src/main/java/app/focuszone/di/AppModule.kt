@@ -32,7 +32,7 @@ object DatabaseModule {
             context,
             FocusZoneDatabase::class.java,
             "focuszone.db",
-        ).fallbackToDestructiveMigration(dropAllTables = true).build()
+        ).build()
 
     @Provides
     fun provideFocusSessionDao(database: FocusZoneDatabase): FocusSessionDao =
@@ -46,7 +46,7 @@ object AppModule {
     @Singleton
     @ApplicationScope
     fun provideApplicationScope(): CoroutineScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     @Provides
     @Singleton

@@ -195,7 +195,7 @@ class FocusNotificationManager @Inject constructor(
         val notification = base(
             CHANNEL_ALERTS,
             "Stay focused",
-            "$packageLabel is paused while you focus.",
+            "$packageLabel is on your watched apps list.",
         )
             .setSubText("${formatTimer(remainingMs)} remaining")
             .setPriority(NotificationCompat.PRIORITY_HIGH)

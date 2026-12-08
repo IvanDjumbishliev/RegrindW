@@ -25,7 +25,7 @@ class SensorRepository @Inject constructor(
     private val rotationVector: Sensor? =
         sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
 
-    val hasMotionSensors: Boolean = accelerometer != null || rotationVector != null
+    val hasMotionSensors: Boolean = accelerometer != null || gravity != null || rotationVector != null
 
     /**
      * Registers the sensors lazily and unregisters them when collection stops. The service owns
@@ -41,11 +41,8 @@ class SensorRepository @Inject constructor(
             override fun onSensorChanged(event: SensorEvent) {
                 synchronized(latest) {
                     latest[event.sensor.type] = event.values.copyOf()
-                    if (event.sensor.type != Sensor.TYPE_ACCELEROMETER &&
-                        event.sensor.type != Sensor.TYPE_GRAVITY
-                    ) {
-                        return
-                    }
+                    val primarySensor = accelerometer ?: gravity ?: rotationVector
+                    if (event.sensor.type != primarySensor?.type) return
                     trySend(
                         MotionSample(
                             timestampMs = event.timestamp / 1_000_000L,

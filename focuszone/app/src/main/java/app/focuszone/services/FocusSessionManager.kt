@@ -66,6 +66,7 @@ class FocusSessionManager @Inject constructor(
     val remainingMs: StateFlow<Long> = _remainingMs.asStateFlow()
 
     private val _restored = MutableStateFlow(false)
+    val restored = _restored.asStateFlow()
     private val persistChannel = Channel<PersistOp>(Channel.UNLIMITED)
     private var tickerJob: Job? = null
     private var transitionJob: Job? = null
@@ -88,7 +89,13 @@ class FocusSessionManager @Inject constructor(
                 }
             }
         }
-        appScope.launch { restore() }
+        appScope.launch {
+            try {
+                restore()
+            } finally {
+                _restored.value = true
+            }
+        }
     }
 
     suspend fun awaitRestored() {
@@ -120,7 +127,7 @@ class FocusSessionManager @Inject constructor(
                 finishCompleted(restored, actualDurationMs = restored.plannedDurationMs)
             }
             RecoveryAction.AWAITING_PLACEMENT -> {
-                if (persisted.zonePlaced) {
+                if (persisted.phaseName == "AwaitingPlacement") {
                     _session.value = persisted.toRestoredSession(
                         phase = SessionPhase.AwaitingPlacement(nowElapsed),
                         deadlineElapsedRealtimeMs = null,
@@ -185,7 +192,8 @@ class FocusSessionManager @Inject constructor(
             startedAtEpochMs = System.currentTimeMillis(),
             chanceLimit = when (mode) {
                 FocusMode.GENTLE -> Int.MAX_VALUE
-                else -> settings.allowedChances.coerceIn(1, 5)
+                FocusMode.STANDARD -> settings.allowedChances.coerceIn(1, 5)
+                FocusMode.STRICT -> (settings.allowedChances - 1).coerceIn(1, 4)
             },
             selectedPackages = settings.selectedPackages,
         )
@@ -213,7 +221,7 @@ class FocusSessionManager @Inject constructor(
             return
         }
         updatePhase(
-            current.copy(zonePlaced = true),
+            current,
             SessionPhase.AwaitingPlacement(SystemClock.elapsedRealtime()),
         )
     }
@@ -277,7 +285,7 @@ class FocusSessionManager @Inject constructor(
 
     fun onPickup() {
         val current = _session.value ?: return
-        if (current.phase !is SessionPhase.LockedIn) return
+        if (current.phase !is SessionPhase.LockedIn || current.timerOnly) return
         val outcome = ChancePolicy.onPickup(
             mode = current.mode,
             chancesUsed = current.chancesUsed,
@@ -485,12 +493,7 @@ class FocusSessionManager @Inject constructor(
         zonePlaced = zonePlaced,
         timerOnly = timerOnly,
         lockStartedAtEpochMs = lockStartedAtEpochMs,
-        lockStartedAtElapsedRealtimeMs = if (lockStartedAtEpochMs != null) {
-            SystemClock.elapsedRealtime() -
-                (deadlineEpochMs?.minus(System.currentTimeMillis()) ?: plannedDurationMs)
-        } else {
-            null
-        },
+        lockStartedAtElapsedRealtimeMs = deadlineElapsedRealtimeMs?.minus(plannedDurationMs),
         deadlineEpochMs = deadlineEpochMs,
         deadlineElapsedRealtimeMs = deadlineElapsedRealtimeMs,
         selectedPackages = selectedPackages,

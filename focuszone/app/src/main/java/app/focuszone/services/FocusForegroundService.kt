@@ -69,6 +69,8 @@ class FocusForegroundService : Service() {
     private var notificationJob: Job? = null
     private var lastFlaggedPackage: String? = null
     private var lastFlaggedAt = 0L
+    private var lastGuardPollAt = 0L
+    private var warningShown = false
 
     override fun onCreate() {
         super.onCreate()
@@ -84,6 +86,7 @@ class FocusForegroundService : Service() {
             },
         )
         notificationJob = serviceScope.launch {
+            sessionManager.awaitRestored()
             while (isActive) {
                 val session = sessionManager.session.value
                 if (session == null) {
@@ -108,6 +111,12 @@ class FocusForegroundService : Service() {
                         0
                     },
                 )
+                if (session.isWarning != warningShown) {
+                    warningShown = session.isWarning
+                    if (warningShown) notifications.showWarning(session)
+                    else notifications.cancelWarning()
+                }
+                if (session.phase !is SessionPhase.AwaitingPlacement) notifications.cancelPlacement()
                 updateGuard(session)
                 delay(1_000L)
             }
@@ -117,7 +126,10 @@ class FocusForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_END -> {
-                sessionManager.cancelSession()
+                serviceScope.launch {
+                    sessionManager.awaitRestored()
+                    sessionManager.cancelSession()
+                }
                 return START_NOT_STICKY
             }
             else -> startMonitoring()
@@ -131,6 +143,11 @@ class FocusForegroundService : Service() {
         notifications.cancelPlacement()
         syncSensitivity()
         sensorJob = serviceScope.launch {
+            sessionManager.awaitRestored()
+            val session = sessionManager.session.value ?: return@launch
+            if (session.isFinished || session.timerOnly) return@launch
+            motionEngine.reset()
+            motionEngine.setSensorAvailability(sensorRepository.hasMotionSensors)
             launch {
                 settingsRepository.settings.collectLatest { settings ->
                     motionEngine.setSensitivity(settings.motionSensitivity)
@@ -155,12 +172,15 @@ class FocusForegroundService : Service() {
     }
 
     private fun updateGuard(session: FocusSession) {
-        if (session.phase !is SessionPhase.LockedIn) return
+        if (session.deadlineElapsedRealtimeMs == null || session.isFinished) return
         val settings = settingsRepository.settings.value
-        if (!settings.appGuardEnabled || settings.selectedPackages.isEmpty()) return
+        if (!settings.appGuardEnabled || session.selectedPackages.isEmpty()) return
+        if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return
         // UsageStats is comparatively expensive; a 3 second cadence is enough to catch a
         // distraction without draining the battery.
-        if (SystemClock.elapsedRealtime() % 3_000L > 1_100L) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastGuardPollAt < 3_000L) return
+        lastGuardPollAt = now
         val packageName = usageMonitor.foregroundPackage() ?: return
         if (packageName == lastFlaggedPackage &&
             SystemClock.elapsedRealtime() - lastFlaggedAt < 60_000L
@@ -169,7 +189,7 @@ class FocusForegroundService : Service() {
         }
         val decision = BlockingPolicy.decide(
             packageName = packageName,
-            selectedPackages = settings.selectedPackages,
+            selectedPackages = session.selectedPackages,
             sessionActive = true,
             appGuardEnabled = settings.appGuardEnabled,
             strictMode = session.mode == FocusMode.STRICT,
@@ -179,7 +199,10 @@ class FocusForegroundService : Service() {
             accessibilityEnabled = false,
             ownPackage = this.packageName,
             launcherPackage = launcherPackage(),
-            essentialPackages = emptySet(),
+            essentialPackages = setOfNotNull(
+                getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage,
+                android.provider.Telephony.Sms.getDefaultSmsPackage(this),
+            ),
         )
         if (!decision.shouldNotify) return
         lastFlaggedPackage = packageName

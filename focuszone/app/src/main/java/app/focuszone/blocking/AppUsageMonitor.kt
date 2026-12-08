@@ -35,7 +35,11 @@ class AppUsageMonitor @Inject constructor(
         val manager = usageStats ?: return null
         val end = System.currentTimeMillis()
         val begin = end - 15_000L
-        val events = manager.queryEvents(begin, end)
+        val events = try {
+            manager.queryEvents(begin, end) ?: return null
+        } catch (_: SecurityException) {
+            return null
+        }
         val event = UsageEvents.Event()
         var lastPackage: String? = null
         while (events.hasNextEvent()) {
@@ -45,6 +49,10 @@ class AppUsageMonitor @Inject constructor(
                     event.eventType == UsageEvents.Event.ACTIVITY_RESUMED)
             if (foreground && !event.packageName.isNullOrBlank()) {
                 lastPackage = event.packageName
+            } else if (event.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND &&
+                event.packageName == lastPackage
+            ) {
+                lastPackage = null
             }
         }
         return lastPackage

@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import android.app.KeyguardManager
+import android.os.PowerManager
 import app.focuszone.core.FocusMode
 import app.focuszone.core.SessionPhase
 import app.focuszone.domain.repository.SettingsRepository
@@ -40,15 +42,21 @@ class FocusAccessibilityService : AccessibilityService() {
         }
         val packageName = event.packageName?.toString() ?: return
         if (packageName == lastPackage) return
+        lastPackage = packageName
 
         val session = sessionManager.session.value ?: return
-        if (session.phase !is SessionPhase.LockedIn) return
+        if (session.deadlineElapsedRealtimeMs == null || session.isFinished ||
+            sessionManager.remainingFor(session) == 0L
+        ) return
+        if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false ||
+            getSystemService(PowerManager::class.java)?.isInteractive != true
+        ) return
         val settings = settingsRepository.settings.value
         if (!settings.appGuardEnabled) return
 
         val decision = BlockingPolicy.decide(
             packageName = packageName,
-            selectedPackages = settings.selectedPackages,
+            selectedPackages = session.selectedPackages,
             sessionActive = true,
             appGuardEnabled = settings.appGuardEnabled,
             strictMode = session.mode == FocusMode.STRICT,
@@ -56,26 +64,36 @@ class FocusAccessibilityService : AccessibilityService() {
             accessibilityEnabled = true,
             ownPackage = this.packageName,
             launcherPackage = launcherPackage(),
-            essentialPackages = emptySet(),
+            essentialPackages = setOfNotNull(
+                getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage,
+                android.provider.Telephony.Sms.getDefaultSmsPackage(this),
+            ),
         )
-        if (!decision.shouldNotify)return
+        if (!decision.shouldNotify) return
 
         val now = SystemClock.elapsedRealtime()
         if (now - lastActionAt < 1_200L) return
         lastActionAt = now
-        lastPackage = packageName
 
         notifications.showDistraction(
             packageLabel = appLabel(packageName),
             remainingMs = sessionManager.remainingMs.value,
         )
 
-        if (decision.shouldReturnHome) {
+        if (decision.shouldReturnHome && isThirdPartyApp(packageName)) {
             performGlobalAction(GLOBAL_ACTION_HOME)
         }
     }
 
     override fun onInterrupt() = Unit
+
+    @Suppress("DEPRECATION")
+    private fun isThirdPartyApp(packageName: String): Boolean = runCatching {
+        val flags = packageManager.getApplicationInfo(packageName, 0).flags
+        val systemFlags = android.content.pm.ApplicationInfo.FLAG_SYSTEM or
+            android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+        flags and systemFlags == 0
+    }.getOrDefault(false)
 
     private fun launcherPackage(): String? {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)

@@ -3,8 +3,3 @@
 **/build/
 *.iml
 local.properties
-ios/.build/
-ios/.swiftpm/
-ios/DerivedData/
-**/xcuserdata/
-*.xcuserstate

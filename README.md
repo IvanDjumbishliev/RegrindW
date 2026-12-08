@@ -1,24 +1,26 @@
 # RegrindW
 
-This repository contains two independent native Android apps:
+This repository builds one native Android app, **Focus Wallet** (`app.focuswallet`), with two areas:
 
-- **Focus Zone** in [`focuszone/`](focuszone/) — an AR-assisted focus timer with face-down placement, pickup warnings, and session history.
-- **Focus Wallet** in the repository root — a screen-time wallet that lets you earn time in selected apps by focusing.
+- **Wallet** — earn and spend screen-time credits, manage your block list, and view wallet transactions.
+- **Focus Zone** — open it from **Wallet → Open Focus Zone** for face-down focus sessions, statistics, and Social guard. Tap **Wallet** in the Focus Zone navigation to return.
 
-## Focus Zone for Android
+The unified APK updates an existing Focus Wallet installation signed with the same key. The Wallet balance, history, block list, and existing Wallet service permissions stay with that installation. The former standalone Focus Zone used a different package ID, so its settings, session history, and permissions stay in the old app. Enable any Focus Zone permissions you want in the unified app. Focus Zone sessions have their own history and do not earn Wallet credits.
 
-Scan a flat surface, tap to anchor the holographic box, and adjust it with drag, pinch, or rotate before confirming. The smallest box is **8 × 12 × 5 cm**. Put the phone face-down and hold it still for two seconds to start. A detected exit or pickup triggers a repeating alert at your media volume and a vibration, subject to your sound and haptic settings. The alert stops when you put the phone back down or the session ends. Gentle mode gives unlimited reminders. Standard starts with two chances by default; Strict gives one fewer (minimum one). Each distinct pickup uses one chance, and setting the phone back down does not extend the deadline.
+## Build and install
 
-### Build and install
-
-Focus Zone requires Android 9 (API 28) or later. To build it, use JDK 17 or later and install Android SDK Platform 37.0. From the repository root:
+The app requires Android 9 (API 28) or later. To build it, use JDK 17 or later and install Android SDK Platform 37.0. From the repository root:
 
 ```sh
 export ANDROID_HOME="$HOME/Android/Sdk"
-./gradlew -p focuszone :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
-adb install -r focuszone/app/build/outputs/apk/debug/app-debug.apk
-./gradlew -p focuszone :app:connectedDebugAndroidTest
+./gradlew :app:assembleDebug :app:lintDebug :focuszone:testDebugUnitTest :focuszone:lintDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew :focuszone:connectedDebugAndroidTest
 ```
+
+## Focus Zone
+
+Scan a flat surface, tap to anchor the holographic box, and adjust it with drag, pinch, or rotate before confirming. The smallest box is **8 × 12 × 5 cm**. Put the phone face-down and hold it still for two seconds to start. A detected exit or pickup triggers a repeating alert at your media volume and a vibration, subject to your sound and haptic settings. The alert stops when you put the phone back down or the session ends. Gentle mode gives unlimited reminders. Standard starts with two chances by default; Strict gives one fewer (minimum one). Each distinct pickup uses one chance, and setting the phone back down does not extend the deadline.
 
 ### Permissions and limitations
 
@@ -29,7 +31,7 @@ adb install -r focuszone/app/build/outputs/apk/debug/app-debug.apk
 
 ### Social guard
 
-In **Settings → Social guard**, turn on **TikTok chat only** and enable the separate **Focus Zone social guard** in Android Accessibility. The guard works outside sessions too. If you also use the whole-app guard, leave TikTok out of **Watched apps** to keep chat accessible during focus sessions.
+In **Focus Zone → Settings → Social guard**, turn on **TikTok chat only** and enable the separate **Focus Zone social guard** in Android Accessibility. The guard works outside sessions too. If TikTok is fully locked by Wallet's **Block list** or Focus Zone's **Watched apps**, that whole-app block can still prevent Inbox access.
 
 On a blocked screen, tap **Open TikTok Inbox**. This uses TikTok's own link and account permissions. Screen detection uses only Android window and view identifiers; message text is never read or stored. TikTok can change its screen identifiers or link handling in an update, so unrecognized TikTok screens are blocked and Inbox access can depend on the installed version.
 
@@ -39,9 +41,9 @@ Turn on **Block Instagram Reels** to close the dedicated Reels viewer while allo
 
 On an unlocked ARCore-compatible device, verify placement and gestures on a well-lit table, then confirm face-down stabilization, one warning per lift, and resumption after placing the phone back down. Repeat with the screen off and after relaunch. Test with camera and notification permissions denied, then verify optional app reminders and Strict mode Home redirection with a nonessential test app.
 
-## Focus Wallet for Android
+## Wallet
 
-Focus Wallet is an independent Android implementation of the screen-time wallet in PlotPilot's Regrind for iPhone. Choose apps to lock, earn credits during focus sessions, and spend those credits to open your selected apps for a set time.
+The Wallet is inspired by the screen-time wallet in PlotPilot's Regrind. Choose apps to lock, earn credits during Wallet focus sessions, and spend those credits to open your selected apps for a set time.
 
 ### What Regrind's iPhone app does
 
@@ -58,7 +60,7 @@ Focus Wallet is an independent Android implementation of the screen-time wallet 
 
 Unlock time counts down continuously, even with no selected app open. Timers use Android's elapsed clock, so changing the wall clock doesn't advance them. A device reboot discards active timers without adding a deposit or refund; it preserves the balance and history.
 
-Android blocking is voluntary and works at the app level in ordinary foreground use. It depends on Android delivering window events to the [Accessibility Service](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService). Android may still show an earlier static app thumbnail in Recents. Users can disable the service or uninstall the app. Website and category blocking, biometric withdrawals, coupons, social features, and widgets are outside this version. The app has no account, analytics, or network permission; the wallet and selected package names stay on the device.
+Android blocking is voluntary and works at the app level in ordinary foreground use. It depends on Android delivering window events to the [Accessibility Service](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService). Android may still show an earlier static app thumbnail in Recents. Users can disable the service or uninstall the app. Website and category blocking, biometric withdrawals, coupons, leaderboards, and widgets are outside this version. The app has no account or analytics; wallet data and selected package names stay on the device.
 
 To also dismiss notifications from locked apps, open **Block list → Block notifications** and allow **Focus Wallet** in Android's Notification access settings. Android delivers notifications before Focus Wallet can dismiss them, so an alert may briefly appear or sound, and Android may keep protected notifications. New notifications can come through during an unlock; any still visible when the apps re-lock are dismissed. Previously dismissed notifications aren't restored. Focus Wallet uses the package name and notification key for filtering and doesn't read message contents or log notifications.
 
@@ -74,15 +76,7 @@ The countdown pauses when the phone moves outside the rectangle or its position 
 
 Desk Focus requires a compatible device with [Google Play Services for AR](https://developers.google.com/ar/develop/java/enable-arcore). The camera needs an initial clear view of a well-lit, textured surface to place the rectangle. **Timer only** is still available without camera access and works with the screen off.
 
-### Build and install
-
-Requires Android 8.0 or later on the device, JDK 17 or newer, and Android SDK Platform 36 with Build Tools 36.0.0. Open the repository in Android Studio or use the Gradle wrapper:
-
-```sh
-export ANDROID_HOME="$HOME/Android/Sdk"  # Set this to your SDK path.
-./gradlew :app:assembleDebug :app:lintDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
+### Set up app blocking
 
 In **Focus Wallet**, tap **Set up blocking**, read the disclosure, then enable **Focus Wallet app blocking** in Android Settings. Return to the app, select a test app in **Block list**, and open it to see the lock screen. Two focused minutes earn enough for a one-minute unlock at the default rate.
 

@@ -7,7 +7,7 @@ This repository contains two independent native Android apps:
 
 ## Focus Zone for Android
 
-Scan a flat surface, tap to anchor the holographic zone, and adjust it with drag, pinch, or rotate before confirming. Put the phone face-down and hold it still for two seconds to start. Gentle mode gives unlimited reminders. Standard starts with two chances by default; Strict gives one fewer (minimum one). Each distinct pickup uses one chance, and setting the phone back down does not extend the deadline. The dashboard and Insights show focus time, streaks, a weekly chart, a calendar, and session history.
+Scan a flat surface, tap to anchor the holographic box, and adjust it with drag, pinch, or rotate before confirming. The smallest box is **8 × 12 × 5 cm**. Put the phone face-down and hold it still for two seconds to start. A detected exit or pickup triggers a repeating alert at your media volume and a vibration, subject to your sound and haptic settings. The alert stops when you put the phone back down or the session ends. Gentle mode gives unlimited reminders. Standard starts with two chances by default; Strict gives one fewer (minimum one). Each distinct pickup uses one chance, and setting the phone back down does not extend the deadline.
 
 ### Build and install
 
@@ -22,10 +22,10 @@ adb install -r focuszone/app/build/outputs/apk/debug/app-debug.apk
 
 ### Permissions and limitations
 
-- **Camera** is only used during AR placement and requires a supported device with Google Play Services for AR. Continue without AR for face-down detection alone, or start a timer without motion detection. Sensors detect orientation and movement; they cannot confirm whether the phone is inside the rectangle.
+- **Camera** provides AR placement and box-boundary checks while the app is visible and ARCore is tracking. It requires a supported device with Google Play Services for AR. With the display off or tracking unavailable, the service detects pickups from motion sensors. It cannot verify an exact box position or guarantee detection of a slow, flat slide without live AR. You can also start a timer without motion detection.
 - **Notifications** show the foreground timer and optional reminders. If permission is denied, the session can still run, but its notification may only be visible in Android's active-apps interface.
 - **Usage access** is optional. Enable it and select watched apps to receive reminders during a session. The optional accessibility service can also show reminders and, when explicitly enabled in Strict mode, return to Home. It observes package names and cannot retrieve window content. Focus Zone has no account or backend.
-- The timer uses Android's monotonic clock while running. The app saves the active session locally and recovers it on relaunch. Android or device battery management can suspend sensor delivery, delay a notification, or stop the foreground service. Movement during those gaps cannot be reconstructed.
+- The timer uses Android's monotonic clock. The foreground service holds a partial wake lock so monitoring can run with the display off; it releases the lock when the session ends. Unstarted placement expires after ten minutes. Force-stop and some device battery restrictions can still stop the service. The app saves the active session locally for relaunch; movement during monitoring gaps cannot be reconstructed.
 
 ### Physical-device checks
 

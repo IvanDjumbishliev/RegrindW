@@ -67,6 +67,7 @@ import com.google.ar.core.Anchor
 import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Config
 import com.google.ar.core.Plane
+import com.google.ar.core.Pose
 import com.google.ar.core.TrackingState
 import com.google.android.filament.MaterialInstance
 import io.github.sceneview.NodeScope
@@ -77,6 +78,7 @@ import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Scale
 import io.github.sceneview.math.Size as NodeSize
 import app.focuszone.ui.FocusViewModel
+import app.focuszone.core.ZoneBoundary
 import app.focuszone.ui.components.InfoPill
 import app.focuszone.ui.components.PrimaryAction
 import app.focuszone.ui.components.SecondaryAction
@@ -86,18 +88,24 @@ import app.focuszone.ui.theme.FocusCyan
 import app.focuszone.ui.theme.FocusText
 import app.focuszone.ui.theme.FocusTextFaint
 import app.focuszone.ui.theme.FocusTextMuted
-import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
-private const val ZONE_WIDTH = 0.40f
-private const val ZONE_DEPTH = 0.26f
+private const val ZONE_WIDTH = ZoneBoundary.WIDTH
+private const val ZONE_DEPTH = ZoneBoundary.DEPTH
+private const val ZONE_HEIGHT = ZoneBoundary.HEIGHT
 
 @Composable
 fun ArZoneScreen(
     viewModel: FocusViewModel,
+    sessionId: String,
+    editing: Boolean,
+    onConfirm: () -> Unit,
 ) {
-    BackHandler { viewModel.cancelSession() }
+    BackHandler(enabled = editing) { viewModel.cancelSession() }
     val context = LocalContext.current
     var cameraGranted by remember {
         mutableStateOf(
@@ -109,6 +117,7 @@ fun ArZoneScreen(
     var arFailure by remember { mutableStateOf<String?>(null) }
     var anchor by remember { mutableStateOf<Anchor?>(null) }
     var tracking by remember { mutableStateOf(false) }
+    var wasInside by remember { mutableStateOf(false) }
     var zoneScale by remember { mutableFloatStateOf(1f) }
     var zoneRotation by remember { mutableFloatStateOf(0f) }
     var downX by remember { mutableFloatStateOf(0f) }
@@ -141,6 +150,9 @@ fun ArZoneScreen(
     DisposableEffect(currentAnchorForDisposal) {
         onDispose { currentAnchorForDisposal?.detach() }
     }
+    DisposableEffect(sessionId) {
+        onDispose { viewModel.observeZone(sessionId, null) }
+    }
 
     var pendingTap by remember { mutableStateOf<Offset?>(null) }
 
@@ -151,6 +163,7 @@ fun ArZoneScreen(
     Box(Modifier.fillMaxSize().background(Color(0xFF05070B))) {
         val failure = arFailure
         if (failure != null || cameraDenied || !cameraGranted) {
+            if (!editing) return@Box
             ArFallback(
                 title = when {
                     failure != null -> "AR isn't available"
@@ -182,30 +195,48 @@ fun ArZoneScreen(
                     config.focusMode = Config.FocusMode.AUTO
                 },
                 onSessionFailed = { error ->
+                    viewModel.observeZone(sessionId, null)
                     arFailure = error.message ?: "ARCore could not start."
                 },
+                onSessionPaused = {
+                    wasInside = false
+                    viewModel.observeZone(sessionId, null)
+                },
                 onSessionUpdated = { _, frame ->
-                    if (frame.camera.trackingState == TrackingState.TRACKING && frame.timestamp != 0L) {
+                    val cameraTracking = frame.camera.trackingState == TrackingState.TRACKING &&
+                        frame.timestamp != 0L
+                    if (editing && cameraTracking) {
                         val tap = pendingTap
                         pendingTap = null
                         if (tap != null) {
-                        val hit = frame.hitTest(tap.x, tap.y).firstOrNull { result ->
-                            val plane = result.trackable as? Plane
-                            plane != null &&
-                                plane.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
-                                plane.trackingState == TrackingState.TRACKING &&
-                                plane.isPoseInPolygon(result.hitPose)
-                        }
+                            val hit = frame.hitTest(tap.x, tap.y).firstOrNull { result ->
+                                val plane = result.trackable as? Plane
+                                plane != null &&
+                                    plane.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
+                                    plane.trackingState == TrackingState.TRACKING &&
+                                    plane.isPoseInPolygon(result.hitPose)
+                            }
                             hit?.let { runCatching { it.createAnchor() }.getOrNull() }?.let {
                                 anchor?.detach()
                                 anchor = it
                             }
                         }
                     }
-                    tracking = frame.camera.trackingState == TrackingState.TRACKING &&
-                        anchor?.trackingState == TrackingState.TRACKING
+                    val currentAnchor = anchor
+                    tracking = cameraTracking && currentAnchor?.trackingState == TrackingState.TRACKING
+                    if (!editing) {
+                        val inside = if (tracking && currentAnchor != null) {
+                            val halfAngle = Math.toRadians(zoneRotation.toDouble()) / 2.0
+                            val rotation = Pose.makeRotation(0f, sin(halfAngle).toFloat(), 0f, cos(halfAngle).toFloat())
+                            val local = currentAnchor.pose.compose(rotation).inverse().compose(frame.camera.pose)
+                            ZoneBoundary.contains(local.tx(), local.ty(), local.tz(), zoneScale, wasInside)
+                        } else null
+                        wasInside = inside == true
+                        viewModel.observeZone(sessionId, inside)
+                    }
                 },
-                onTouchEvent = { event, _ ->
+                onTouchEvent = touch@{ event, _ ->
+                    if (!editing) return@touch true
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             downX = event.x
@@ -226,9 +257,8 @@ fun ArZoneScreen(
                                 val span = spanOf(event)
                                 val angle = angleOf(event)
                                 if (lastSpan > 0f) {
-                                    zoneScale = (zoneScale * (span / lastSpan)).coerceIn(0.55f, 2.4f)
-                                }
-                                if (lastSpan > 0f) {
+                                    zoneScale = (zoneScale * (span / lastSpan))
+                                        .coerceIn(ZoneBoundary.MIN_SCALE, ZoneBoundary.MAX_SCALE)
                                     zoneRotation += angle - lastAngle
                                 }
                                 lastSpan = span
@@ -285,17 +315,20 @@ fun ArZoneScreen(
                     AnchorNode(anchor = currentAnchor) {
                         Node(
                             rotation = Rotation(y = zoneRotation),
-                            scale = Scale(zoneScale * pulse),
+                            scale = Scale(zoneScale),
                         ) {
                             FocusZoneGeometry(
                                 fill = fillMaterial,
                                 edge = edgeMaterial,
                                 glow = glowMaterial,
+                                pulse = pulse,
                             )
                         }
                     }
                 }
             }
+
+            if (!editing) return@Box
 
             // Top scrim and controls.
             Box(
@@ -400,12 +433,12 @@ fun ArZoneScreen(
                         ArControl(
                             icon = Icons.Rounded.Remove,
                             label = "Smaller",
-                            onClick = { zoneScale = (zoneScale - 0.12f).coerceAtLeast(0.55f) },
+                            onClick = { zoneScale = (zoneScale - 0.12f).coerceAtLeast(ZoneBoundary.MIN_SCALE) },
                         )
                         ArControl(
                             icon = Icons.Rounded.Add,
                             label = "Bigger",
-                            onClick = { zoneScale = (zoneScale + 0.12f).coerceAtMost(2.4f) },
+                            onClick = { zoneScale = (zoneScale + 0.12f).coerceAtMost(ZoneBoundary.MAX_SCALE) },
                         )
                         ArControl(
                             icon = Icons.Rounded.RotateRight,
@@ -425,7 +458,10 @@ fun ArZoneScreen(
                         )                    }
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "Drag to move · pinch to resize · two-finger twist to rotate",
+                        text = "${(ZONE_WIDTH * zoneScale * 100).roundToInt()} × " +
+                            "${(ZONE_DEPTH * zoneScale * 100).roundToInt()} × " +
+                            "${(ZONE_HEIGHT * zoneScale * 100).roundToInt()} cm\n" +
+                            "Drag to move · pinch to resize · twist to rotate",
                         color = FocusTextFaint,
                         fontSize = 10.sp,
                         textAlign = TextAlign.Center,
@@ -443,11 +479,11 @@ fun ArZoneScreen(
                         },
                         icon = Icons.Rounded.Check,
                         enabled = tracking,
-                        onClick = viewModel::finishZone,
+                        onClick = onConfirm,
                     )
                     Spacer(Modifier.height(8.dp))
                     SecondaryAction(
-                        text = "Use timer only",
+                        text = "Continue without AR",
                         icon = Icons.Rounded.CameraAlt,
                         onClick = viewModel::beginWithoutAr,
                     )
@@ -542,6 +578,7 @@ private fun NodeScope.FocusZoneGeometry(
     fill: MaterialInstance,
     edge: MaterialInstance,
     glow: MaterialInstance,
+    pulse: Float,
 ) {
     // Translucent floor.
     PlaneNode(
@@ -579,13 +616,25 @@ private fun NodeScope.FocusZoneGeometry(
         -1f to -1f,
     ).forEach { (sx, sz) ->
         CubeNode(
-            size = NodeSize(0.038f, 0.06f, 0.038f),
+            size = NodeSize(0.006f, ZONE_HEIGHT, 0.006f),
             materialInstance = glow,
             position = Position(
                 x = sx * ZONE_WIDTH / 2f,
-                y = 0.03f,
+                y = ZONE_HEIGHT / 2,
                 z = sz * ZONE_DEPTH / 2f,
             ),
+        )
+    }
+    listOf(-1f, 1f).forEach { side ->
+        CubeNode(
+            size = NodeSize(ZONE_WIDTH, 0.003f, 0.003f),
+            materialInstance = glow,
+            position = Position(y = ZONE_HEIGHT, z = side * ZONE_DEPTH / 2),
+        )
+        CubeNode(
+            size = NodeSize(0.003f, 0.003f, ZONE_DEPTH),
+            materialInstance = glow,
+            position = Position(x = side * ZONE_WIDTH / 2, y = ZONE_HEIGHT),
         )
     }
     // Grid floor.
@@ -611,6 +660,7 @@ private fun NodeScope.FocusZoneGeometry(
         minorRadius = 0.002f,
         materialInstance = glow,
         position = Position(y = 0.008f),
+        scale = Scale(pulse),
     )
     // Floating lock.
     CubeNode(

@@ -130,7 +130,8 @@ fun ActiveSessionScreen(
         Spacer(Modifier.height(6.dp))
         Text(
             text = when {
-                warning -> "Put your phone back in the zone to continue."
+                warning && session.zonePlaced -> "Put your phone back in the box, face-down."
+                warning -> "Put your phone back down, screen first."
                 resuming -> "Settling back into stillness…"
                 session.timerOnly -> "Your focus timer is running."
                 else -> "Keep your phone face-down while you focus."

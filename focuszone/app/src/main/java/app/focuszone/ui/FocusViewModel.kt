@@ -92,6 +92,10 @@ class FocusViewModel @Inject constructor(
         sessionManager.beginScan()
     }
 
+    fun observeZone(sessionId: String, inside: Boolean?) {
+        sessionManager.observeZone(sessionId, inside, motionStatus.value)
+    }
+
     fun beginWithoutAr() {
         sessionManager.beginPlacementWithoutAr()
         FocusForegroundService.start(context)

@@ -12,6 +12,7 @@ import app.focuszone.core.RecoveryAction
 import app.focuszone.core.RecoveryPolicy
 import app.focuszone.core.SessionPhase
 import app.focuszone.core.SessionStatus
+import app.focuszone.core.ZoneBoundary
 import app.focuszone.di.ApplicationScope
 import app.focuszone.domain.model.PersistedSession
 import app.focuszone.domain.repository.FocusSessionRepository
@@ -70,6 +71,10 @@ class FocusSessionManager @Inject constructor(
     private val persistChannel = Channel<PersistOp>(Channel.UNLIMITED)
     private var tickerJob: Job? = null
     private var transitionJob: Job? = null
+    private var zoneObservation: ZoneObservation? = null
+    private var outsideSince: Long? = null
+
+    private data class ZoneObservation(val sessionId: String, val inside: Boolean, val atMs: Long)
 
     private val settings get() = settingsRepository.settings.value
 
@@ -260,12 +265,24 @@ class FocusSessionManager @Inject constructor(
         startTicker()
     }
 
-    fun onMotionStatus(status: MotionStatus) {
-        if (!status.isStableFaceDown) return
-        when (_session.value?.phase) {
-            is SessionPhase.AwaitingPlacement -> phonePlaced()
-            is SessionPhase.Warning -> phoneReturned()
-            else -> Unit
+    fun observeZone(sessionId: String, inside: Boolean?, motion: MotionStatus) {
+        val current = _session.value ?: return
+        if (current.id != sessionId || !current.zonePlaced || current.timerOnly || current.isFinished) return
+        val now = SystemClock.elapsedRealtime()
+        val previous = zoneObservation
+        zoneObservation = inside?.let { ZoneObservation(sessionId, it, now) }
+        when (inside) {
+            null -> outsideSince = null
+            true -> {
+                outsideSince = null
+                if (motion.isStableFaceDown) acceptPlacement()
+            }
+            false -> {
+                if (previous?.sessionId != sessionId || previous.inside ||
+                    now - previous.atMs > ZoneBoundary.MAX_READING_AGE_MS
+                ) outsideSince = now
+                if (now - (outsideSince ?: now) >= ZoneBoundary.EXIT_DEBOUNCE_MS) onPickup()
+            }
         }
     }
 
@@ -273,13 +290,21 @@ class FocusSessionManager @Inject constructor(
         when (event) {
             is MotionEvent.Pickup -> onPickup()
             is MotionEvent.PlacementAccepted -> {
-                when (_session.value?.phase) {
-                    is SessionPhase.AwaitingPlacement -> phonePlaced()
-                    is SessionPhase.Warning -> phoneReturned()
-                    else -> Unit
-                }
+                val observation = zoneObservation
+                val outside = observation != null && observation.sessionId == _session.value?.id &&
+                    !observation.inside && SystemClock.elapsedRealtime() - observation.atMs <=
+                    ZoneBoundary.MAX_READING_AGE_MS
+                if (!outside) acceptPlacement()
             }
             is MotionEvent.ReturnedToRest -> Unit
+        }
+    }
+
+    private fun acceptPlacement() {
+        when (_session.value?.phase) {
+            is SessionPhase.AwaitingPlacement -> phonePlaced()
+            is SessionPhase.Warning -> phoneReturned()
+            else -> Unit
         }
     }
 
@@ -308,8 +333,6 @@ class FocusSessionManager @Inject constructor(
         FocusStateMachine.requireTransition(current.phase, movement.phase)
         _session.value = movement
         persist(movement)
-        hapticManager.warning(settings.hapticsEnabled)
-        soundManager.warning(settings.soundsEnabled)
 
         transitionJob?.cancel()
         transitionJob = appScope.launch {

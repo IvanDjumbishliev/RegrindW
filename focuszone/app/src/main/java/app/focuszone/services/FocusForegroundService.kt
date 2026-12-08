@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -26,6 +27,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -63,14 +66,18 @@ class FocusForegroundService : Service() {
     @Inject lateinit var notifications: FocusNotificationManager
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var usageMonitor: AppUsageMonitor
+    @Inject lateinit var sounds: SoundManager
+    @Inject lateinit var haptics: HapticManager
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var cpuLock: PowerManager.WakeLock? = null
     private var sensorJob: Job? = null
     private var notificationJob: Job? = null
     private var lastFlaggedPackage: String? = null
     private var lastFlaggedAt = 0L
     private var lastGuardPollAt = 0L
     private var warningShown = false
+    private data class AlertOutput(val sessionId: String, val sound: Boolean, val vibration: Boolean)
 
     override fun onCreate() {
         super.onCreate()
@@ -85,6 +92,28 @@ class FocusForegroundService : Service() {
                 0
             },
         )
+        serviceScope.launch {
+            combine(sessionManager.session, settingsRepository.settings) { session, settings ->
+                session?.takeIf { it.isWarning }?.let {
+                    AlertOutput(it.id, settings.soundsEnabled, settings.hapticsEnabled)
+                }
+            }.distinctUntilChanged().collectLatest { alert ->
+                if (alert == null || (!alert.sound && !alert.vibration)) return@collectLatest
+                try {
+                    var pulse = 0
+                    while (isActive) {
+                        if (alert.sound) sounds.playMovementAlarm()
+                        // Leave a quiet sensor window long enough to recognize a face-down return.
+                        if (alert.vibration && pulse == 0) haptics.movementAlarm()
+                        pulse = (pulse + 1) % 5
+                        delay(720L)
+                    }
+                } finally {
+                    if (alert.sound) sounds.stopMovementAlarm()
+                    if (alert.vibration) haptics.stopMovementAlarm()
+                }
+            }
+        }
         notificationJob = serviceScope.launch {
             sessionManager.awaitRestored()
             while (isActive) {
@@ -101,6 +130,14 @@ class FocusForegroundService : Service() {
                     stopSessionService()
                     break
                 }
+                val placement = session.phase as? SessionPhase.AwaitingPlacement
+                if (placement != null &&
+                    SystemClock.elapsedRealtime() - placement.sinceElapsedRealtimeMs >= 10 * 60_000L
+                ) {
+                    sessionManager.cancelSession()
+                    continue
+                }
+                if (session.timerOnly) sensorJob?.cancel()
                 ServiceCompat.startForeground(
                     this@FocusForegroundService,
                     FocusNotificationManager.ONGOING_ID,
@@ -138,6 +175,15 @@ class FocusForegroundService : Service() {
     }
 
     private fun startMonitoring() {
+        if (cpuLock?.isHeld != true) {
+            // Partial only: the display can turn off normally. Bound the lock even if cleanup fails.
+            cpuLock = getSystemService(PowerManager::class.java)
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:focusSession")
+                ?.apply {
+                    setReferenceCounted(false)
+                    acquire(135 * 60_000L)
+                }
+        }
         if (sensorJob?.isActive == true) return
         notifications.cancelWarning()
         notifications.cancelPlacement()
@@ -247,6 +293,8 @@ class FocusForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        cpuLock?.let { if (it.isHeld) it.release() }
+        cpuLock = null
         sensorJob?.cancel()
         notificationJob?.cancel()
         serviceScope.cancel()

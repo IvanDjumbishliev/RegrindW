@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -72,7 +73,9 @@ fun FocusZoneRoot(
         val remaining by viewModel.remainingMs.collectAsStateWithLifecycle()
         val motionStatus by viewModel.motionStatus.collectAsStateWithLifecycle()
         val context = LocalContext.current
-        val phase = session?.phase
+        val current = session
+        val phase = current?.phase
+        var keepAr by remember(current?.id) { mutableStateOf(false) }
         var showResultStatistics by rememberSaveable { mutableStateOf(false) }
 
         val needsService = phase is SessionPhase.AwaitingPlacement ||
@@ -88,6 +91,15 @@ fun FocusZoneRoot(
         }
 
         FocusBackground {
+            val scanning = phase is SessionPhase.ScanningSurface
+            if (current != null && (scanning || (keepAr && needsService && !current.timerOnly))) {
+                FocusZoneTheme {
+                    ArZoneScreen(viewModel, current.id, editing = scanning) {
+                        keepAr = true
+                        viewModel.finishZone()
+                    }
+                }
+            }
             if (!restored) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -95,7 +107,10 @@ fun FocusZoneRoot(
             } else Box(
                 if (phase is SessionPhase.ScanningSurface || phase == null || phase is SessionPhase.Idle)
                     Modifier.fillMaxSize()
-                else Modifier.fillMaxSize().safeDrawingPadding(),
+                else Modifier.fillMaxSize().then(
+                    if (keepAr && needsService) Modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.background)
+                    else Modifier,
+                ).safeDrawingPadding(),
             ) { when (phase) {
                 null,
                 is SessionPhase.Idle,
@@ -103,7 +118,7 @@ fun FocusZoneRoot(
 
                 is SessionPhase.Configuring -> SetupScreen(viewModel, session!!, settings)
 
-                is SessionPhase.ScanningSurface -> FocusZoneTheme { ArZoneScreen(viewModel) }
+                is SessionPhase.ScanningSurface -> Unit
 
                 is SessionPhase.ZonePlaced -> Box(Modifier.fillMaxSize())
 

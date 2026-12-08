@@ -9,10 +9,22 @@ import javax.inject.Singleton
 @Singleton
 class SoundManager @Inject constructor() {
     private var toneGenerator: ToneGenerator? = null
+    private var movementAlarm: ToneGenerator? = null
 
     fun placement(enabled: Boolean) = play(enabled, ToneGenerator.TONE_PROP_ACK, 140)
 
-    fun warning(enabled: Boolean) = play(enabled, ToneGenerator.TONE_PROP_NACK, 220)
+    fun playMovementAlarm() {
+        runCatching {
+            val alarm = movementAlarm ?: ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+                .also { movementAlarm = it }
+            alarm.startTone(ToneGenerator.TONE_PROP_BEEP2, 430)
+        }
+    }
+
+    fun stopMovementAlarm() {
+        movementAlarm?.release()
+        movementAlarm = null
+    }
 
     fun success(enabled: Boolean) = play(enabled, ToneGenerator.TONE_PROP_PROMPT, 260)
 

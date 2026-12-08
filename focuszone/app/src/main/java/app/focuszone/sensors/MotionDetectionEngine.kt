@@ -124,7 +124,7 @@ class MotionDetectionEngine(
 
         val linear = sample.linearAcceleration ?: run {
             val accel = sample.accelerometer
-            if (accel != null && sample.gravity != null) accel - sample.gravity else null
+            if (accel != null) accel - (sample.gravity ?: gravity) else null
         } ?: Vec3()
         filteredLinear = ema(filteredLinear, linear, 0.35f)
 
@@ -177,7 +177,7 @@ class MotionDetectionEngine(
         val pickupAngular = 0.90f * thresholdScale
         val significant = linearMagnitude > pickupLinear ||
             angularSpeed > pickupAngular ||
-            orientation == DeviceOrientation.FACE_UP
+            !faceDown
         val leftRest = orientation != DeviceOrientation.FACE_DOWN &&
             (linearMagnitude > restExitLinear || angularSpeed > restExitAngular)
 

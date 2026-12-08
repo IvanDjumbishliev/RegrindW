@@ -1,6 +1,7 @@
 package app.focuszone.services
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -25,8 +26,16 @@ class HapticManager @Inject constructor(
     fun placement(enabled: Boolean = true) =
         vibrate(enabled, longArrayOf(0, 35, 45, 35))
 
-    fun warning(enabled: Boolean = true) =
-        vibrate(enabled, longArrayOf(0, 90, 60, 160))
+    @Suppress("DEPRECATION")
+    fun movementAlarm() {
+        val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+        val pattern = VibrationEffect.createWaveform(longArrayOf(0, 200, 80, 200), -1)
+        vibrator?.vibrate(pattern, attributes)
+    }
+
+    fun stopMovementAlarm() {
+        vibrator?.cancel()
+    }
 
     fun success(enabled: Boolean = true) =
         vibrate(enabled, longArrayOf(0, 40, 50, 40, 50, 120))

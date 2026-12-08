@@ -81,6 +81,7 @@ fun SettingsScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
     val usageAccess = remember(refresh) { viewModel.hasUsageAccess() }
     val accessibility = remember(refresh) { viewModel.isAccessibilityEnabled() }
+    val socialGuard = remember(refresh) { viewModel.isSocialGuardEnabled() }
     val batteryExempt = remember(refresh) { viewModel.isIgnoringBatteryOptimizations() }
     var showClearDialog by remember { mutableStateOf(false) }
 
@@ -299,6 +300,36 @@ fun SettingsScreen(
                         }
                         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = FocusTextFaint)
                     }
+                }
+            }
+        }
+
+        item { SectionLabel("Social guard · optional") }
+        item {
+            GlassCard(cornerRadius = 22) {
+                Column(Modifier.padding(18.dp)) {
+                    Text(
+                        "Social guard checks screen and control identifiers in supported apps. " +
+                            "It does not read or save messages. Its restrictions apply even outside a focus session.",
+                        color = FocusTextMuted,
+                        fontSize = 12.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    PermissionRow(
+                        icon = Icons.Rounded.Accessibility,
+                        title = "Focus Zone social guard",
+                        subtitle = if (socialGuard) "Enabled" else "Enable separately in Android Accessibility",
+                        granted = socialGuard,
+                        onClick = viewModel::openAccessibilitySettings,
+                    )
+                    ToggleRow(
+                        title = "TikTok chat only",
+                        subtitle = "Allow Inbox and conversations. Block feeds, videos, and other screens.",
+                        checked = settings.tiktokChatOnly,
+                        onCheckedChange = { enabled ->
+                            viewModel.updateSettings { it.copy(tiktokChatOnly = enabled) }
+                        },
+                    )
                 }
             }
         }

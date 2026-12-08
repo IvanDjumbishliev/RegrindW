@@ -27,6 +27,12 @@ adb install -r focuszone/app/build/outputs/apk/debug/app-debug.apk
 - **Usage access** is optional. Enable it and select watched apps to receive reminders during a session. The optional accessibility service can also show reminders and, when explicitly enabled in Strict mode, return to Home. It observes package names and cannot retrieve window content. Focus Zone has no account or backend.
 - The timer uses Android's monotonic clock. The foreground service holds a partial wake lock so monitoring can run with the display off; it releases the lock when the session ends. Unstarted placement expires after ten minutes. Force-stop and some device battery restrictions can still stop the service. The app saves the active session locally for relaunch; movement during monitoring gaps cannot be reconstructed.
 
+### TikTok chat only
+
+In **Settings → Social guard**, turn on **TikTok chat only** and enable the separate **Focus Zone social guard** in Android Accessibility. The guard works outside sessions too. If you also use the whole-app guard, leave TikTok out of **Watched apps** to keep chat accessible during focus sessions.
+
+On a blocked screen, tap **Open TikTok Inbox**. This uses TikTok's own link and account permissions. Screen detection uses only Android window and view identifiers; message text is never read or stored. TikTok can change its screen identifiers or link handling in an update, so unrecognized TikTok screens are blocked and Inbox access can depend on the installed version.
+
 ### Physical-device checks
 
 On an unlocked ARCore-compatible device, verify placement and gestures on a well-lit table, then confirm face-down stabilization, one warning per lift, and resumption after placing the phone back down. Repeat with the screen off and after relaunch. Test with camera and notification permissions denied, then verify optional app reminders and Strict mode Home redirection with a nonessential test app.

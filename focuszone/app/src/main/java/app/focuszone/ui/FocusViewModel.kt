@@ -143,9 +143,20 @@ class FocusViewModel @Inject constructor(
     fun hasUsageAccess(): Boolean = usageMonitor.hasUsageAccess()
 
     fun isAccessibilityEnabled(): Boolean {
+        return isServiceEnabled(app.focuszone.blocking.FocusAccessibilityService::class.java)
+    }
+
+    fun isSocialGuardEnabled(): Boolean {
+        return isServiceEnabled(app.focuszone.blocking.SocialAccessibilityService::class.java)
+    }
+
+    private fun isServiceEnabled(serviceClass: Class<*>): Boolean {
         val manager = context.getSystemService(AccessibilityManager::class.java) ?: return false
         return manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            .any { it.resolveInfo.serviceInfo.packageName == context.packageName }
+            .any {
+                val info = it.resolveInfo.serviceInfo
+                info.packageName == context.packageName && info.name == serviceClass.name
+            }
     }
 
     fun isIgnoringBatteryOptimizations(): Boolean {

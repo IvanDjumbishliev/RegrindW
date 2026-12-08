@@ -45,6 +45,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val returnHome = booleanPreferencesKey("return_home_enabled")
         val theme = stringPreferencesKey("theme_mode")
         val selectedPackages = stringSetPreferencesKey("selected_packages")
+        val tiktokChatOnly = booleanPreferencesKey("tiktok_chat_only")
     }
 
     private val dataStore = context.focusSettingsDataStore
@@ -67,6 +68,7 @@ class SettingsRepositoryImpl @Inject constructor(
                 returnHomeEnabled = preferences[Keys.returnHome] ?: false,
                 themeMode = ThemeMode.fromStored(preferences[Keys.theme]),
                 selectedPackages = preferences[Keys.selectedPackages] ?: emptySet(),
+                tiktokChatOnly = preferences[Keys.tiktokChatOnly] ?: false,
             )
         }
         .stateIn(
@@ -90,6 +92,7 @@ class SettingsRepositoryImpl @Inject constructor(
                 returnHomeEnabled = preferences[Keys.returnHome] ?: false,
                 themeMode = ThemeMode.fromStored(preferences[Keys.theme]),
                 selectedPackages = preferences[Keys.selectedPackages] ?: emptySet(),
+                tiktokChatOnly = preferences[Keys.tiktokChatOnly] ?: false,
             )
             val next = transform(current)
             preferences[Keys.duration] = next.defaultDurationMinutes.coerceIn(1, 120)
@@ -104,6 +107,7 @@ class SettingsRepositoryImpl @Inject constructor(
             preferences[Keys.returnHome] = next.returnHomeEnabled
             preferences[Keys.theme] = next.themeMode.name
             preferences[Keys.selectedPackages] = next.selectedPackages
+            preferences[Keys.tiktokChatOnly] = next.tiktokChatOnly
         }
     }
 }

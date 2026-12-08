@@ -24,6 +24,7 @@ data class FocusSettings(
     val returnHomeEnabled: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val selectedPackages: Set<String> = emptySet(),
+    val tiktokChatOnly: Boolean = false,
 ) {
     val defaultDurationMs: Long get() = defaultDurationMinutes * 60_000L
 }

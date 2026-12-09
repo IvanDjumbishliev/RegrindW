@@ -29,13 +29,15 @@ import app.focuszone.ui.theme.FocusZoneTheme
 class TikTokBlockedActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PACKAGE = "tiktok_package"
+        const val EXTRA_INBOX_NOT_RECOGNIZED = "tiktok_inbox_not_recognized"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val target = intent.getStringExtra(EXTRA_PACKAGE)?.takeIf { it in TikTokChatPolicy.packages }
-        if (target == null) {
+        val target = intent.getStringExtra(EXTRA_PACKAGE)
+        val inboxLink = target?.let(TikTokChatPolicy::inboxLink)
+        if (inboxLink == null) {
             finish()
             return
         }
@@ -52,13 +54,15 @@ class TikTokBlockedActivity : ComponentActivity() {
                             color = MaterialTheme.colorScheme.onBackground)
                         Text(
                             if (linkUnavailable) "This TikTok version can’t open Inbox from here."
+                            else if (intent.getBooleanExtra(EXTRA_INBOX_NOT_RECOGNIZED, false))
+                                "TikTok didn’t reach a recognized Inbox screen. You can also try opening a direct message from a TikTok notification."
                             else "Videos and scrolling are blocked. You can still open your Inbox.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         PrimaryAction("Open TikTok Inbox", enabled = !linkUnavailable) {
                             try {
                                 startActivity(
-                                    Intent(Intent.ACTION_VIEW, TikTokChatPolicy.INBOX_LINK.toUri())
+                                    Intent(Intent.ACTION_VIEW, inboxLink.toUri())
                                         .setPackage(target),
                                 )
                                 finish()

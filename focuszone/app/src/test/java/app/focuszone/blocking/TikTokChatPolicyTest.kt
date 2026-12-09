@@ -1,10 +1,19 @@
 package app.focuszone.blocking
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TikTokChatPolicyTest {
+    @Test
+    fun `both variants use a native inbox link and unknown packages have no route`() {
+        assertEquals("snssdk1233://user/notification", TikTokChatPolicy.inboxLink("com.zhiliaoapp.musically"))
+        assertEquals("snssdk1180://user/notification", TikTokChatPolicy.inboxLink("com.ss.android.ugc.trill"))
+        assertNull(TikTokChatPolicy.inboxLink("com.example.app"))
+    }
+
     @Test
     fun `chat and recognized inbox are allowed`() {
         assertTrue(TikTokChatPolicy.allows(TikTokChatPolicy.CHAT_ACTIVITY, emptySet()))

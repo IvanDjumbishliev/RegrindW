@@ -14,6 +14,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -21,17 +22,24 @@ public final class DeskFocusAlarmService extends Service {
     private static final String STOP = "app.focuswallet.END_DESK_FOCUS";
     private static final String CHANNEL = "desk_focus";
     private static final String SESSION_ID = "desk_session_id";
+    private static final String PLACED_AT = "desk_placed_at";
     private static final int NOTICE_ID = 12;
 
     // Both the activity and the service exchange readings on the main thread.
     private static long readingSessionId;
     private static DeskZone.Reading reading;
+    private static DeskZone.Reading resolved;
+    private static boolean restingOnSensors;
     private static long activeSessionId;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = this::checkPosition;
     private WalletStore store;
     private DeskZone.Alert alert;
+    private final DeskRest deskRest = new DeskRest();
+    private DeskMotion motion;
+    private PowerManager.WakeLock cpuLock;
+    private long renewAt;
     private ToneGenerator tone;
     private long lastPulse;
     private boolean sounding;
@@ -42,13 +50,23 @@ public final class DeskFocusAlarmService extends Service {
     }
 
     static void report(long sessionId, DeskZone.Reading position) {
+        if (sessionId == readingSessionId && reading != null && position.time() < reading.time()) return;
         readingSessionId = sessionId;
         reading = position;
     }
 
-    static void start(Context context, long sessionId) {
+    static DeskZone.Reading position(long sessionId) {
+        return sessionId == activeSessionId ? resolved : null;
+    }
+
+    static boolean usingMotion(long sessionId) {
+        return sessionId == activeSessionId && restingOnSensors;
+    }
+
+    static void start(Context context, long sessionId, long placedAt) {
         context.startForegroundService(new Intent(context, DeskFocusAlarmService.class)
-                .putExtra(SESSION_ID, sessionId));
+                .putExtra(SESSION_ID, sessionId)
+                .putExtra(PLACED_AT, placedAt));
     }
 
     static void stop(Context context, long sessionId) {
@@ -68,14 +86,27 @@ public final class DeskFocusAlarmService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (sessionId == activeSessionId && alert != null) return START_NOT_STICKY;
+        if (!store.current().matchesDeskSession(sessionId)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         activeSessionId = sessionId;
-        alert = new DeskZone.Alert(SystemClock.elapsedRealtime());
+        long now = SystemClock.elapsedRealtime();
+        alert = new DeskZone.Alert(now);
+        deskRest.reset(0);
+        deskRest.confirmPlacement(intent.getLongExtra(PLACED_AT, now));
         Notification notification = makeNotification(sessionId);
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTICE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
             startForeground(NOTICE_ID, notification);
         }
+        motion = new DeskMotion(this);
+        motion.start();
+        cpuLock = getSystemService(PowerManager.class).newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":walletDeskFocus");
+        cpuLock.setReferenceCounted(false);
         checkPosition();
         return START_NOT_STICKY;
     }
@@ -88,8 +119,16 @@ public final class DeskFocusAlarmService extends Service {
             stopSelf();
             return;
         }
-        if (readingSessionId == activeSessionId) alert.observe(reading);
         long now = SystemClock.elapsedRealtime();
+        if (now >= renewAt) {
+            cpuLock.acquire(60_000L);
+            renewAt = now + 30_000L;
+        }
+        DeskZone.Reading camera = readingSessionId == activeSessionId && reading != null
+                ? reading : new DeskZone.Reading(DeskZone.Position.TRACKING_LOST, 0);
+        resolved = deskRest.resolve(camera, motion.reading(), now);
+        restingOnSensors = deskRest.usingMotion();
+        alert.observe(resolved);
         if (updateClock(wallet, now)) {
             silence();
             stopSelf();
@@ -160,10 +199,14 @@ public final class DeskFocusAlarmService extends Service {
 
     @Override public void onDestroy() {
         handler.removeCallbacks(tick);
+        if (motion != null) motion.stop();
+        if (cpuLock != null && cpuLock.isHeld()) cpuLock.release();
         silence();
         if (tone != null) tone.release();
         activeSessionId = 0;
         reading = null;
+        resolved = null;
+        restingOnSensors = false;
         super.onDestroy();
     }
 }

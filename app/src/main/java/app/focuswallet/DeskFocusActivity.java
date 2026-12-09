@@ -236,11 +236,11 @@ public final class DeskFocusActivity extends Activity {
             return;
         }
         cameraRunning = true;
-        motion.start();
+        if (sessionId == 0) motion.start();
         renderer.setSession(session, getWindowManager().getDefaultDisplay().getRotation());
         preview.onResume();
         preview.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (sessionId == 0) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         handler.post(tick);
     }
 
@@ -259,33 +259,39 @@ public final class DeskFocusActivity extends Activity {
             endDisplay();
             return;
         }
-        if (cameraRunning) updateFromCamera();
+        if (sessionId != 0) {
+            if (cameraRunning) DeskFocusAlarmService.report(sessionId, renderer.reading());
+            showActiveSession();
+        } else if (cameraRunning) {
+            updatePlacement();
+        }
         if (cameraRunning || sessionId != 0) handler.postDelayed(tick, 120);
     }
 
-    private void updateFromCamera() {
+    private void showActiveSession() {
+        DeskZone.Reading reading = DeskFocusAlarmService.position(sessionId);
+        if (reading == null) return;
+        Wallet wallet = store.current();
+        boolean paused = wallet.deskSession.paused();
+        String countdown = formatTime(wallet.focusRemaining(store.clock()));
+        String description = switch (reading.position()) {
+                case INSIDE -> {
+                    if (paused) yield "Phone inside the rectangle. Resuming…";
+                    yield DeskFocusAlarmService.usingMotion(sessionId)
+                            ? "Phone resting flat. Movement detection keeps working with the screen off."
+                            : "Phone inside the rectangle. You can turn the screen off once it’s resting flat.";
+                }
+                case OUTSIDE, NEAR_DESK, MOVED -> "Show the rectangle to the camera, then set the phone down inside it.";
+                default -> "Show the rectangle area to the rear camera, then set the phone down again.";
+        };
+        show(paused ? "Paused · " + countdown : countdown, description, "End session", this::requestClose);
+    }
+
+    private void updatePlacement() {
         if (resizing) return;
         long now = SystemClock.elapsedRealtime();
         DeskZone.Reading reading = deskRest.resolve(renderer.reading(), motion.reading(), now);
         DeskZone.Position position = reading.position();
-        if (sessionId != 0) {
-            DeskFocusAlarmService.report(sessionId, reading);
-            Wallet wallet = store.current();
-            boolean paused = wallet.deskSession.paused();
-            String countdown = formatTime(wallet.focusRemaining(store.clock()));
-            String description = switch (position) {
-                case INSIDE -> {
-                    if (paused) yield "Phone inside the rectangle. Resuming…";
-                    yield deskRest.usingMotion()
-                            ? "Phone resting flat. Checking for movement."
-                            : "Phone inside the rectangle.";
-                }
-                case OUTSIDE, NEAR_DESK -> "Put the phone back inside the rectangle to resume and stop the alert.";
-                default -> "Show the rectangle area to the rear camera, then set the phone down again.";
-            };
-            show(paused ? "Paused · " + countdown : countdown, description, "End session", this::requestClose);
-            return;
-        }
         if (position != DeskZone.Position.INSIDE) insideSince = 0;
         switch (position) {
             case SCANNING -> show("Scan a desk", "Move the camera slowly around a well-lit, textured surface.",
@@ -295,7 +301,7 @@ public final class DeskFocusActivity extends Activity {
             case OUTSIDE, NEAR_DESK -> show("Put your phone in the rectangle",
                     "Lower it screen-up inside the rectangle. The timer starts when the phone stays in place.",
                     "Back to Wallet", this::requestClose);
-            case TRACKING_LOST -> show("Find the rectangle again",
+            case TRACKING_LOST, MOVED -> show("Find the rectangle again",
                     "Point the rear camera back toward the surface you scanned.", "Back to Wallet", this::requestClose);
             case INSIDE -> {
                 if (insideSince == 0) insideSince = reading.time();
@@ -339,8 +345,10 @@ public final class DeskFocusActivity extends Activity {
         renderer.lockZone();
         updateResizeButton();
         try {
-            DeskFocusAlarmService.report(sessionId, reading);
-            DeskFocusAlarmService.start(this, sessionId);
+            DeskFocusAlarmService.report(sessionId, renderer.reading());
+            DeskFocusAlarmService.start(this, sessionId, reading.time());
+            motion.stop();
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } catch (IllegalStateException | SecurityException error) {
             Log.w("DeskFocus", "Could not start movement alert", error);
             store.change((wallet, clock) -> wallet.cancelFocus());

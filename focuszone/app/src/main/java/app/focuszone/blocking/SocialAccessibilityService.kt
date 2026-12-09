@@ -30,7 +30,8 @@ class SocialAccessibilityService : AccessibilityService() {
     private var window: Window? = null
     private var lastTikTokBlockMs: Long? = null
     private var lastInstagramBlockMs: Long? = null
-    private var openingInboxUntil = 0L
+    private var tiktokStartupAt: Long? = null
+    private var openingInbox = false
     private var reelBackPending = false
     private val finishClosingReels = Runnable {
         reelBackPending = false
@@ -50,10 +51,11 @@ class SocialAccessibilityService : AccessibilityService() {
         if (!monitorTikTok && !monitorInstagram) return
         if (monitorTikTok && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val name = event.className?.toString().orEmpty()
-            if (name == TikTokChatPolicy.NATIVE_LINK_ACTIVITY) {
-                openingInboxUntil = SystemClock.elapsedRealtime() + 1_500L
-            }
             if (name.startsWith("com.ss.android.") && name.endsWith("Activity")) {
+                if (TikTokChatPolicy.isStartupActivity(name) && tiktokStartupAt == null) {
+                    tiktokStartupAt = SystemClock.elapsedRealtime()
+                }
+                if (name == TikTokChatPolicy.NATIVE_LINK_ACTIVITY) openingInbox = true
                 window = Window(observedPackage, event.windowId, name)
             }
         }
@@ -85,23 +87,36 @@ class SocialAccessibilityService : AccessibilityService() {
         val visibleIds = (TikTokChatPolicy.inboxIds + TikTokChatPolicy.videoIds).filterTo(mutableSetOf()) {
             root.hasVisibleId(observedPackage, it)
         }
-        if (TikTokChatPolicy.allows(activity, visibleIds)) {
-            openingInboxUntil = 0L
+        val versionCode = if (TikTokChatPolicy.needsInboxVersionCheck(visibleIds)) {
+            runCatching { installedVersionCode(observedPackage) }.getOrNull()
+        } else null
+        if (TikTokChatPolicy.allows(activity, visibleIds, versionCode)) {
+            tiktokStartupAt = null
+            openingInbox = false
             return
         }
 
         val now = SystemClock.elapsedRealtime()
-        if (activity == TikTokChatPolicy.NATIVE_LINK_ACTIVITY && now < openingInboxUntil) {
-            // Let the link router finish. A feed or other destination is still checked normally.
-            scheduleInspection(openingInboxUntil - now)
+        val startingAt = tiktokStartupAt
+        if (startingAt != null && TikTokChatPolicy.waitForStartup(activity, visibleIds, now - startingAt)) {
+            // Router and splash are transient. Recheck promptly if the next window is a feed.
+            scheduleInspection(180L)
             return
         }
-        val inboxNotRecognized = openingInboxUntil > 0L && now - openingInboxUntil < 3_000L
-        openingInboxUntil = 0L
-        if (lastTikTokBlockMs?.let { now - it < 650L } == true) return
+        if (lastTikTokBlockMs?.let { now - it < 650L } == true) {
+            scheduleInspection(180L)
+            return
+        }
+        val inboxNotRecognized = openingInbox
+        tiktokStartupAt = null
+        openingInbox = false
         lastTikTokBlockMs = now
         showBlockedScreen(observedPackage, inboxNotRecognized)
     }
+
+    @Suppress("DEPRECATION")
+    private fun installedVersionCode(packageName: String): Long =
+        packageManager.getPackageInfo(packageName, 0).longVersionCode
 
     private fun guardInstagram(root: AccessibilityNodeInfo) {
         if (isReelsViewer(root)) {
@@ -161,6 +176,8 @@ class SocialAccessibilityService : AccessibilityService() {
         inspectionPending = false
         handler.removeCallbacks(finishClosingReels)
         reelBackPending = false
+        tiktokStartupAt = null
+        openingInbox = false
     }
 
     override fun onDestroy() {

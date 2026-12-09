@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.os.Build;
@@ -16,6 +17,9 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.util.Log;
 
 public final class DeskFocusAlarmService extends Service {
@@ -44,6 +48,9 @@ public final class DeskFocusAlarmService extends Service {
     private long lastPulse;
     private boolean sounding;
     private boolean audioUnavailable;
+    private Vibrator vibrator;
+    private boolean vibrating;
+    private long lastVibration;
 
     static boolean active() {
         return activeSessionId != 0;
@@ -104,6 +111,7 @@ public final class DeskFocusAlarmService extends Service {
         }
         motion = new DeskMotion(this);
         motion.start();
+        vibrator = deskVibrator();
         cpuLock = getSystemService(PowerManager.class).newWakeLock(
                 PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":walletDeskFocus");
         cpuLock.setReferenceCounted(false);
@@ -137,7 +145,36 @@ public final class DeskFocusAlarmService extends Service {
 
         if (!alert.shouldSound(now)) {
             silence();
-        } else if (!audioUnavailable && (!sounding || now - lastPulse >= 700)) {
+        } else {
+            alertMovement(now);
+        }
+        handler.postDelayed(tick, 150);
+    }
+
+    @SuppressWarnings("deprecation")
+    private Vibrator deskVibrator() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager manager = getSystemService(VibratorManager.class);
+            return manager == null ? null : manager.getDefaultVibrator();
+        }
+        return getSystemService(Vibrator.class);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void alertMovement(long now) {
+        if (vibrator != null && (!vibrating || now - lastVibration >= 3500)) {
+            // Leave time for the sensors to recognize stillness between vibration bursts.
+            try {
+                vibrator.vibrate(VibrationEffect.createWaveform(new long[] {0, 180, 90, 180}, -1),
+                        new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
+                vibrating = true;
+                lastVibration = now;
+            } catch (RuntimeException error) {
+                vibrator = null;
+                Log.w("DeskFocus", "Movement alert vibration is unavailable", error);
+            }
+        }
+        if (!audioUnavailable && (!sounding || now - lastPulse >= 700)) {
             try {
                 if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 55);
                 tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 430);
@@ -148,7 +185,6 @@ public final class DeskFocusAlarmService extends Service {
                 Log.w("DeskFocus", "Movement alert audio is unavailable", error);
             }
         }
-        handler.postDelayed(tick, 150);
     }
 
     private boolean updateClock(Wallet wallet, long now) {
@@ -171,6 +207,8 @@ public final class DeskFocusAlarmService extends Service {
     private void silence() {
         if (sounding && tone != null) tone.stopTone();
         sounding = false;
+        if (vibrating && vibrator != null) vibrator.cancel();
+        vibrating = false;
     }
 
     private Notification makeNotification(long sessionId) {

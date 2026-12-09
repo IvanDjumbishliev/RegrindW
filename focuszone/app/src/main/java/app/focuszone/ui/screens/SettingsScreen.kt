@@ -85,7 +85,7 @@ fun SettingsScreen(
     val batteryExempt = remember(refresh) { viewModel.isIgnoringBatteryOptimizations() }
     var showClearDialog by remember { mutableStateOf(false) }
     var showSocialGuardSetup by rememberSaveable { mutableStateOf(false) }
-    val socialRulesSelected = settings.tiktokChatOnly || settings.blockInstagramReels
+    val socialRulesSelected = settings.tiktokChatOnly || settings.blockInstagramScrolling
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -341,11 +341,11 @@ fun SettingsScreen(
                         },
                     )
                     ToggleRow(
-                        title = "Block Instagram Reels",
-                        subtitle = "Close the Reels viewer. Keep messages, profiles, and the main feed.",
-                        checked = settings.blockInstagramReels,
+                        title = "Block Instagram Reels and feeds",
+                        subtitle = "Block Reels and scrolling on Home and Explore. Keep messages available.",
+                        checked = settings.blockInstagramScrolling,
                         onCheckedChange = { enabled ->
-                            viewModel.updateSettings { it.copy(blockInstagramReels = enabled) }
+                            viewModel.updateSettings { it.copy(blockInstagramScrolling = enabled) }
                             if (enabled && !socialGuard) showSocialGuardSetup = true
                         },
                     )

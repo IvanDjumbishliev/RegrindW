@@ -35,7 +35,7 @@ In **Focus Zone → Settings → Social guard**, turn on the rules you want. If 
 
 On a blocked screen, tap **Open TikTok Inbox**. This uses TikTok's own link and account permissions. Screen detection uses only Android window and view identifiers; message text is never read or stored. TikTok can change its screen identifiers or link handling in an update, so unrecognized TikTok screens are blocked and Inbox access can depend on the installed version.
 
-Turn on **Block Instagram Reels** to close the dedicated Reels viewer while allowing the rest of Instagram. The guard covers recognized viewer screens opened from the Reels tab, links, messages, or profiles. It does not filter Reel previews embedded in the regular feed. Instagram updates can change which viewer identifiers are exposed.
+Turn on **Block Instagram Reels and feeds** to block the dedicated Reels viewer and scrolling on Home and Explore. On the blocked feed screen, **Open Instagram messages** takes you to the native inbox. Detection uses visible screen identifiers, which may change when Instagram updates.
 
 ### Physical-device checks
 

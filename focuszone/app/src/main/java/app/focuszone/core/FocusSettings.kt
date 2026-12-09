@@ -25,7 +25,7 @@ data class FocusSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val selectedPackages: Set<String> = emptySet(),
     val tiktokChatOnly: Boolean = false,
-    val blockInstagramReels: Boolean = false,
+    val blockInstagramScrolling: Boolean = false,
 ) {
     val defaultDurationMs: Long get() = defaultDurationMinutes * 60_000L
 }

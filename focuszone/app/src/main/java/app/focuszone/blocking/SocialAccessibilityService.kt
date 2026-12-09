@@ -28,14 +28,15 @@ class SocialAccessibilityService : AccessibilityService() {
         inspectForeground()
     }
     private var window: Window? = null
-    private var lastBlockMs: Long? = null
+    private var lastTikTokBlockMs: Long? = null
+    private var lastInstagramBlockMs: Long? = null
     private var openingInboxUntil = 0L
     private var reelBackPending = false
     private val finishClosingReels = Runnable {
         reelBackPending = false
-        if (canInspect() && settingsRepository.settings.value.blockInstagramReels) {
+        if (canInspect() && settingsRepository.settings.value.blockInstagramScrolling) {
             val root = rootInActiveWindow
-            if (root?.packageName?.toString() == InstagramReelsPolicy.PACKAGE && isReelsViewer(root)) {
+            if (root?.packageName?.toString() == InstagramScrollingPolicy.PACKAGE && isReelsViewer(root)) {
                 performGlobalAction(GLOBAL_ACTION_HOME)
             }
         }
@@ -45,7 +46,7 @@ class SocialAccessibilityService : AccessibilityService() {
         val observedPackage = event?.packageName?.toString() ?: return
         val settings = settingsRepository.settings.value
         val monitorTikTok = observedPackage in TikTokChatPolicy.packages && settings.tiktokChatOnly
-        val monitorInstagram = observedPackage == InstagramReelsPolicy.PACKAGE && settings.blockInstagramReels
+        val monitorInstagram = observedPackage == InstagramScrollingPolicy.PACKAGE && settings.blockInstagramScrolling
         if (!monitorTikTok && !monitorInstagram) return
         if (monitorTikTok && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val name = event.className?.toString().orEmpty()
@@ -74,7 +75,7 @@ class SocialAccessibilityService : AccessibilityService() {
         val observedPackage = root.packageName?.toString() ?: return
         val settings = settingsRepository.settings.value
         when {
-            observedPackage == InstagramReelsPolicy.PACKAGE && settings.blockInstagramReels -> closeReels(root)
+            observedPackage == InstagramScrollingPolicy.PACKAGE && settings.blockInstagramScrolling -> guardInstagram(root)
             observedPackage in TikTokChatPolicy.packages && settings.tiktokChatOnly -> guardTikTok(root, observedPackage)
         }
     }
@@ -97,22 +98,46 @@ class SocialAccessibilityService : AccessibilityService() {
         }
         val inboxNotRecognized = openingInboxUntil > 0L && now - openingInboxUntil < 3_000L
         openingInboxUntil = 0L
-        if (lastBlockMs?.let { now - it < 650L } == true) return
-        lastBlockMs = now
+        if (lastTikTokBlockMs?.let { now - it < 650L } == true) return
+        lastTikTokBlockMs = now
+        showBlockedScreen(observedPackage, inboxNotRecognized)
+    }
+
+    private fun guardInstagram(root: AccessibilityNodeInfo) {
+        if (isReelsViewer(root)) {
+            closeReels()
+            return
+        }
+        val packageName = InstagramScrollingPolicy.PACKAGE
+        val ids = (InstagramScrollingPolicy.feedIds + InstagramScrollingPolicy.messageIds)
+            .filterTo(mutableSetOf()) { root.hasVisibleId(packageName, it) }
+        val selected = InstagramScrollingPolicy.feedTabs.filterTo(mutableSetOf()) { id ->
+            root.findAccessibilityNodeInfosByViewId("$packageName:id/$id")
+                .any { it.isVisibleToUser && it.isSelected }
+        }
+        if (!InstagramScrollingPolicy.blocksFeed(ids, selected)) return
+
+        val now = SystemClock.elapsedRealtime()
+        if (lastInstagramBlockMs?.let { now - it < 650L } == true) return
+        lastInstagramBlockMs = now
+        showBlockedScreen(packageName)
+    }
+
+    private fun showBlockedScreen(observedPackage: String, inboxNotRecognized: Boolean = false) {
         try {
             startActivity(
-                Intent(this, TikTokBlockedActivity::class.java)
+                Intent(this, SocialBlockedActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    .putExtra(TikTokBlockedActivity.EXTRA_PACKAGE, observedPackage)
-                    .putExtra(TikTokBlockedActivity.EXTRA_INBOX_NOT_RECOGNIZED, inboxNotRecognized),
+                    .putExtra(SocialBlockedActivity.EXTRA_PACKAGE, observedPackage)
+                    .putExtra(SocialBlockedActivity.EXTRA_INBOX_NOT_RECOGNIZED, inboxNotRecognized),
             )
         } catch (_: SecurityException) {
             performGlobalAction(GLOBAL_ACTION_HOME)
         }
     }
 
-    private fun closeReels(root: AccessibilityNodeInfo) {
-        if (reelBackPending || !isReelsViewer(root)) return
+    private fun closeReels() {
+        if (reelBackPending) return
         Toast.makeText(this, "Instagram Reels blocked", Toast.LENGTH_SHORT).show()
         if (performGlobalAction(GLOBAL_ACTION_BACK)) {
             reelBackPending = handler.postDelayed(finishClosingReels, 600L)
@@ -122,9 +147,9 @@ class SocialAccessibilityService : AccessibilityService() {
     }
 
     private fun isReelsViewer(root: AccessibilityNodeInfo): Boolean =
-        InstagramReelsPolicy.blocks(
-            InstagramReelsPolicy.viewerIds.filterTo(mutableSetOf()) {
-                root.hasVisibleId(InstagramReelsPolicy.PACKAGE, it)
+        InstagramScrollingPolicy.blocksReels(
+            InstagramScrollingPolicy.viewerIds.filterTo(mutableSetOf()) {
+                root.hasVisibleId(InstagramScrollingPolicy.PACKAGE, it)
             },
         )
 

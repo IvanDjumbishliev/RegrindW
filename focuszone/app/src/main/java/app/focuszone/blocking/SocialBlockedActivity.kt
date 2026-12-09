@@ -26,9 +26,9 @@ import app.focuszone.ui.components.PrimaryAction
 import app.focuszone.ui.components.SecondaryAction
 import app.focuszone.ui.theme.FocusZoneTheme
 
-class TikTokBlockedActivity : ComponentActivity() {
+class SocialBlockedActivity : ComponentActivity() {
     companion object {
-        const val EXTRA_PACKAGE = "tiktok_package"
+        const val EXTRA_PACKAGE = "social_package"
         const val EXTRA_INBOX_NOT_RECOGNIZED = "tiktok_inbox_not_recognized"
     }
 
@@ -36,30 +36,36 @@ class TikTokBlockedActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val target = intent.getStringExtra(EXTRA_PACKAGE)
-        val inboxLink = target?.let(TikTokChatPolicy::inboxLink)
+        val instagram = target == InstagramScrollingPolicy.PACKAGE
+        val inboxLink = if (instagram) InstagramScrollingPolicy.MESSAGES_LINK
+            else target?.let(TikTokChatPolicy::inboxLink)
+        val appName = if (instagram) "Instagram" else "TikTok"
         if (inboxLink == null) {
             finish()
             return
         }
         setContent {
             var linkUnavailable by remember { mutableStateOf(false) }
-            BackHandler { leaveTikTok() }
+            BackHandler { goHome() }
             FocusZoneTheme {
                 FocusBackground {
                     Column(
                         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically),
                     ) {
-                        Text("TikTok chat only", style = MaterialTheme.typography.headlineLarge,
+                        Text(if (instagram) "Instagram feed blocked" else "TikTok chat only",
+                            style = MaterialTheme.typography.headlineLarge,
                             color = MaterialTheme.colorScheme.onBackground)
                         Text(
-                            if (linkUnavailable) "This TikTok version can’t open Inbox from here."
+                            if (linkUnavailable) "This $appName version can’t open messages from here."
+                            else if (instagram) "Home and Explore feeds are blocked. You can still open messages."
                             else if (intent.getBooleanExtra(EXTRA_INBOX_NOT_RECOGNIZED, false))
                                 "TikTok didn’t reach a recognized Inbox screen. You can also try opening a direct message from a TikTok notification."
                             else "Videos and scrolling are blocked. You can still open your Inbox.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        PrimaryAction("Open TikTok Inbox", enabled = !linkUnavailable) {
+                        PrimaryAction(if (instagram) "Open Instagram messages" else "Open TikTok Inbox",
+                            enabled = !linkUnavailable) {
                             try {
                                 startActivity(
                                     Intent(Intent.ACTION_VIEW, inboxLink.toUri())
@@ -70,14 +76,14 @@ class TikTokBlockedActivity : ComponentActivity() {
                                 linkUnavailable = true
                             }
                         }
-                        SecondaryAction("Go to Home", onClick = ::leaveTikTok)
+                        SecondaryAction("Go to Home", onClick = ::goHome)
                     }
                 }
             }
         }
     }
 
-    private fun leaveTikTok() {
+    private fun goHome() {
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
         finish()
     }

@@ -48,7 +48,7 @@
             android:theme="@style/Theme.FocusZone" />
 
         <activity
-            android:name=".blocking.TikTokBlockedActivity"
+            android:name=".blocking.SocialBlockedActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:theme="@style/Theme.FocusZone" />

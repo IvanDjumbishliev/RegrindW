@@ -31,7 +31,7 @@ Scan a flat surface, tap to anchor the holographic box, and adjust it with drag,
 
 ### Social guard
 
-In **Focus Zone → Settings → Social guard**, turn on **TikTok chat only** and enable the separate **Focus Zone social guard** in Android Accessibility. The guard works outside sessions too. If TikTok is fully locked by Wallet's **Block list** or Focus Zone's **Watched apps**, that whole-app block can still prevent Inbox access.
+In **Focus Zone → Settings → Social guard**, turn on the rules you want. If the screen says **Not blocking yet**, tap **Focus Zone social guard → Open Accessibility**. On Samsung, open **Installed apps** and turn on **Focus Zone social guard**. This is separate from **Focus Wallet app blocking**. The social rules work outside sessions too. If TikTok is fully locked by Wallet's **Block list** or Focus Zone's **Watched apps**, that whole-app block can still prevent Inbox access.
 
 On a blocked screen, tap **Open TikTok Inbox**. This uses TikTok's own link and account permissions. Screen detection uses only Android window and view identifiers; message text is never read or stored. TikTok can change its screen identifiers or link handling in an update, so unrecognized TikTok screens are blocked and Inbox access can depend on the installed version.
 

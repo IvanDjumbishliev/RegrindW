@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +84,8 @@ fun SettingsScreen(
     val socialGuard = remember(refresh) { viewModel.isSocialGuardEnabled() }
     val batteryExempt = remember(refresh) { viewModel.isIgnoringBatteryOptimizations() }
     var showClearDialog by remember { mutableStateOf(false) }
+    var showSocialGuardSetup by rememberSaveable { mutableStateOf(false) }
+    val socialRulesSelected = settings.tiktokChatOnly || settings.blockInstagramReels
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -317,9 +320,16 @@ fun SettingsScreen(
                     PermissionRow(
                         icon = Icons.Rounded.Accessibility,
                         title = "Focus Zone social guard",
-                        subtitle = if (socialGuard) "Enabled" else "Enable separately in Android Accessibility",
+                        subtitle = when {
+                            socialGuard -> "Enabled in Android Accessibility"
+                            socialRulesSelected -> "Not blocking yet · finish setup"
+                            else -> "Set up in Android Accessibility"
+                        },
                         granted = socialGuard,
-                        onClick = viewModel::openAccessibilitySettings,
+                        onClick = {
+                            if (socialGuard) viewModel.openAccessibilitySettings()
+                            else showSocialGuardSetup = true
+                        },
                     )
                     ToggleRow(
                         title = "TikTok chat only",
@@ -327,6 +337,7 @@ fun SettingsScreen(
                         checked = settings.tiktokChatOnly,
                         onCheckedChange = { enabled ->
                             viewModel.updateSettings { it.copy(tiktokChatOnly = enabled) }
+                            if (enabled && !socialGuard) showSocialGuardSetup = true
                         },
                     )
                     ToggleRow(
@@ -335,6 +346,7 @@ fun SettingsScreen(
                         checked = settings.blockInstagramReels,
                         onCheckedChange = { enabled ->
                             viewModel.updateSettings { it.copy(blockInstagramReels = enabled) }
+                            if (enabled && !socialGuard) showSocialGuardSetup = true
                         },
                     )
                 }
@@ -446,6 +458,29 @@ fun SettingsScreen(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
+    }
+
+    if (showSocialGuardSetup && !socialGuard) {
+        AlertDialog(
+            onDismissRequest = { showSocialGuardSetup = false },
+            title = { Text("Finish Social guard setup") },
+            text = {
+                Text(
+                    "Your switches are saved. To start blocking, open Android Accessibility, " +
+                        "go to Installed apps or Downloaded apps, and turn on Focus Zone social guard. " +
+                        "This is separate from Focus Wallet app blocking.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSocialGuardSetup = false
+                    viewModel.openAccessibilitySettings()
+                }) { Text("Open Accessibility") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSocialGuardSetup = false }) { Text("Later") }
+            },
+        )
     }
 
     if (showClearDialog) {
